@@ -134,6 +134,8 @@ jobs:
         env:
           BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}
           EMAIL_SUBJECT: ${{ steps.pipeline.outputs.email_subject }}
+          # Sends only to the "OPM data releases" topic (send_email.py). Saves a draft unless this is true.
+          OPM_EMAIL_SEND: ${{ vars.OPM_EMAIL_SEND }}
         run: python3 send_email.py
 
       # Renders on the Actions run page directly (no log digging). Always runs.
