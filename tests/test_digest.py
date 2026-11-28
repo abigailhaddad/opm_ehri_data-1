@@ -61,7 +61,12 @@ def test_label_and_article():
     assert facts.label("NAT AERONAUTICS AND SPACE ADMINISTRATION") == "National Aeronautics and Space Administration"
     assert facts.label("U.S. AGENCY FOR INTERNATIONAL DEV") == "U.S. Agency for International Development"
     assert facts.label("REDUCTION IN FORCE (RIF)") == "Reduction in Force (RIF)"
-    assert render.the("Department of State") == "the Department of State"
+    assert render.the("Department of State") == "the State Department"            # ordinary names
+    assert render.the("Department of Interior") == "the Interior Department"
+    assert render.the("Department of the Treasury") == "the Treasury Department"
+    assert render.the("Department of the Army") == "the Army"
+    assert render.the("Department of Veterans Affairs") == "the Department of Veterans Affairs"
+    assert render.the("Social Security Administration") == "the Social Security Administration"
 
 
 def test_count_column_must_match_rows():
@@ -95,7 +100,7 @@ def test_rare_series_needs_enough_history():
     assert facts.rare_series(acc, {"202608": set()}, {}) == []
 
 
-def test_body_has_caveat_files_and_footer():
+def test_body_short_caveat_only_when_unusual_and_one_footer_line():
     f = sample()
     f["file_versions"] = [1]
     paths = {"accessions": "accessions/accessions_202609_v1.parquet",
@@ -105,16 +110,24 @@ def test_body_has_caveat_files_and_footer():
     assert "- **Hires:** 7 took effect in September, up 3 from August." in b
     assert "1 departure (+1)" in b
     assert "Most hires" not in b and "How people left" not in b     # standing facts only when they change
-    assert "These are first-report numbers (version 1 of OPM's September files)." in b
-    assert "Comparisons are with August's first file (v1)" in b
-    assert "[release note (issue #100)](https://github.com/Impact-Map/opm_ehri_data/issues/100)" in b
-    assert b.rstrip().endswith("*How this is made, and past editions: https://data-stories.abigailhaddad.com/opm/#how*")
-    assert "all also listed in August's file" in b
+    assert "first-report numbers" not in b and "Comparisons are with" not in b   # standing caveats: methods page
+    assert "The files:" not in b and "huggingface.co" not in b                   # data links: methods page
+    assert b.rstrip().splitlines()[-1] == "[How this is made](https://data-stories.abigailhaddad.com/opm/#how)"
+    assert "were already in August's file, so they aren't new this month" in b
+    assert "(2210)" not in b and "\n  - IT management:" in b                    # tech: one sub-line per series, no codes
     assert "- **Headcount:** 100 employees, down 12 from August." in b
     assert "Written" not in b and "Claude" not in b       # code-only version
     assert render.subject(f) == "OPM's September 2026 workforce data is out"
+    from opm_digest import facts as F
+    f["repeats"] = {"accessions": 0, "separations": 0}
+    assert render.unusual(f) is None
+    f["repeats"] = {"accessions": f["accessions"]["total"], "separations": 0}
+    assert render.unusual(f).startswith("Some September rows repeat August rows exactly")
+    assert render.unusual(f) in render.body(f, paths, None)
     f["file_versions"] = [3]
-    assert "version 3 of OPM's September files, a re-issue, not the first report" in render.caveat(f)
+    assert render.unusual(f).startswith("These numbers come from a re-issue of OPM's September files")
+    assert render.body(f, paths, None, {"lead": "L.", "bullets": ["**X:** y."]}).rstrip().splitlines()[-1] == (
+        "Written with Claude. [How this is made](https://data-stories.abigailhaddad.com/opm/#how)")
 
 
 def ok_opening():
@@ -316,5 +329,5 @@ def test_lead_is_the_biggest_real_change_and_standing_facts_show_only_when_chang
     f["agencies"]["prev_most_accessions"] = [{"agency": "Department of Defense", "agency_code": "DD", "n": 1}]
     f["prev_top_separation_type"] = "voluntary retirement"
     b = render.bullets(f)
-    assert any(x.startswith("**Most hires:** the Department of Veterans Affairs") and "Department of Defense" in x for x in b)
+    assert any(x.startswith("**Most hires:** the Department of Veterans Affairs") and "the Defense Department" in x for x in b)
     assert any(x.startswith("**How people left:** quits were the most common way out") for x in b)

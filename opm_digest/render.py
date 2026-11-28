@@ -2,6 +2,8 @@
 except the sum of the separation categories not listed by name (shown as "N in other categories")."""
 from __future__ import annotations
 
+import re
+
 from . import data
 from .methods import footer
 
@@ -18,8 +20,7 @@ PLURAL = {   # facts.SEPARATION_LABELS value -> (singular, plural)
     "other separation": ("other separation", "other separations"),
 }
 SHOW_TYPES = 5
-CLAUDE_NOTE = ("The opening and bullets were written by Claude, an AI model, from figures computed in code; code "
-               "checked every number and name against those figures before sending.")
+HOW = "https://data-stories.abigailhaddad.com/opm/#how"
 
 
 def n(x: int) -> str:
@@ -45,10 +46,30 @@ def span(months: list[str]) -> str:
     return f"{data.month_label(months[0])} to {data.month_label(months[-1])}"
 
 
+# Departments called by their short name in ordinary writing: "Department of Interior" -> "the Interior Department".
+SHORT_DEPARTMENTS = {"Interior", "State", "Defense", "Justice", "Treasury", "Labor", "Commerce", "Energy", "Education",
+                     "Agriculture", "Transportation"}
+MILITARY = {"Army", "Navy", "Air Force"}
+
+
 def the(agency: str) -> str:
-    """'Department of State' -> 'the Department of State'; 'Social Security Administration' -> 'the Social...';
-    names that read without an article (NASA-style acronyms) are rare in OPM's labels, so always add it."""
-    return agency if agency.lower().startswith("the ") else f"the {agency}"
+    """An agency's name as it reads in a sentence: 'Department of Interior' -> 'the Interior Department',
+    'Department of the Army' -> 'the Army', 'Social Security Administration' -> 'the Social Security
+    Administration'. Other names keep OPM's wording, with "the" in front."""
+    a = " ".join(agency.split())
+    if a.lower().startswith("the "):
+        return a
+    m = re.fullmatch(r"Department of (?:the )?(.+)", a)
+    if m and m.group(1) in SHORT_DEPARTMENTS:
+        return f"the {m.group(1)} Department"
+    if m and m.group(1) in MILITARY:
+        return f"the {m.group(1)}"
+    return f"the {a}"
+
+
+def series_name(s: str) -> str:
+    """'IT management (2210)' -> 'IT management': series codes stay out of the text."""
+    return re.sub(r"\s*\(\d{4}\)$", "", s)
 
 
 def subject(f: dict) -> str:
@@ -136,12 +157,17 @@ def bullets(f: dict) -> list[str]:
         if "prev_total" in rif:
             b += f", {_move(rif['total'], rif['prev_total'], pm)}"
         top = rif.get("largest")
+        b += "."
         if top:
-            b += f"; most at {the(top['agency'])} ({n(top['n'])}, effective {span(top['effective'])})"
             rep = top.get("repeated_from_prev", 0)
-            if rep:
-                b += (f", all also listed in {pm}'s file" if rep == top["n"] else f", {n(rep)} also listed in {pm}'s file")
-        out.append(b + ".")
+            if rep and rep == top["n"]:
+                b += (f" The largest group, {n(top['n'])} at {the(top['agency'])}, were already in {pm}'s file, "
+                      "so they aren't new this month.")
+            elif rep:
+                b += f" Most were at {the(top['agency'])} ({n(top['n'])}); {n(rep)} of those were already in {pm}'s file."
+            else:
+                b += f" Most were at {the(top['agency'])} ({n(top['n'])})."
+        out.append(b)
     emp = f.get("employment")
     if emp:
         b = f"**Headcount:** {n(emp['total'])} employees"
@@ -151,14 +177,15 @@ def bullets(f: dict) -> list[str]:
     tech = []
     for t in f["tech"]:
         if f["comparable"]:
-            tech.append(f"{t['series']} {_count(t['accessions'], 'hire')} ({_signed(t['accessions'] - t['prev_accessions'])}), "
+            tech.append(f"{series_name(t['series'])}: {_count(t['accessions'], 'hire')} ({_signed(t['accessions'] - t['prev_accessions'])}), "
                         f"{_count(t['separations'], 'departure')} ({_signed(t['separations'] - t['prev_separations'])})")
         else:
-            tech.append(f"{t['series']} {_count(t['accessions'], 'hire')}, {_count(t['separations'], 'departure')}")
-    out.append(f"**Tech jobs:** {'; '.join(tech)}.")
+            tech.append(f"{series_name(t['series'])}: {_count(t['accessions'], 'hire')}, {_count(t['separations'], 'departure')}")
+    if tech:
+        out.append("**Tech jobs:**" + "".join(f"\n  - {x[:1].upper()}{x[1:]}" for x in tech))   # one short sub-line per series
     rare = f.get("rare_series") or []
     if rare:
-        items = [f"{r['series']} ({r['series_code']}) at {and_list([the(x) for x in r['agencies']])}" for r in rare[:3]]
+        items = [f"{r['series']} jobs at {and_list([the(x) for x in r['agencies']])}" for r in rare[:3]]
         out.append(f"**First hires in {rare[0]['months_checked']} months:** {and_list(items)}"
                    + (f", and {len(rare) - 3} more series" if len(rare) > 3 else "") + ".")
     return out
@@ -209,13 +236,27 @@ def files_line(f: dict, paths: dict, issue: dict | None) -> str:
     return out + "."
 
 
+def unusual(f: dict) -> str | None:
+    """At most one short sentence, only when this month's files are unusual; the standing caveats (first reports,
+    late reporting, same-stage comparisons) are on the methods page."""
+    mn, pm = data.month_name(f["month"]), data.month_name(f["prev_month"])
+    how = f"see [how this is made]({HOW})"
+    if (f.get("file_versions") or [1]) != [1]:
+        return f"These numbers come from a re-issue of OPM's {mn} files, not the first report; {how}."
+    from .facts import repeats_notable
+    if repeats_notable(f):
+        return f"Some {mn} rows repeat {pm} rows exactly; {how}."
+    return None
+
+
 def body(f: dict, paths: dict, issue: dict | None, opening: dict | None = None) -> str:
-    """opening: {"lead", "bullets"} written by the model and already checked, or None for the code-only email."""
+    """opening: {"lead", "bullets"} written by the model and already checked, or None for the code-only email.
+    paths and issue are kept for the caller's records; the email links the data from the methods page."""
     top = opening["lead"] if opening else lead(f)
     items = opening["bullets"] if opening else bullets(f)
     out = [top, ""] + [f"- {b}" for b in items] + [""]
-    out += [f"*{caveat(f)}*", "", files_line(f, paths, issue), ""]
-    if opening:
-        out += [f"*{CLAUDE_NOTE}*", ""]
-    out.append(f"*{footer()}*")
+    note = unusual(f)
+    if note:
+        out += [note, ""]
+    out.append(("Written with Claude. " if opening else "") + footer())
     return "\n".join(out) + "\n"

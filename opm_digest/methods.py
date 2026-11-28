@@ -22,14 +22,22 @@ a month; written entirely by code.
 ([release log](https://github.com/Impact-Map/opm_ehri_data/issues?q=is%3Aissue+%22EHRI+Data+Update%22+in%3Atitle))
 - Release check: which month is sent, and when ([run.py]({CODE}run.py), [data.py]({CODE}data.py))
 - Figures: agency grouping, departure types, tech series and repeated rows ([facts.py]({CODE}facts.py))
-- Comparisons: only with the previous month's first version, since later versions keep adding late-reported actions \
-([facts.py]({CODE}facts.py))
+- Versions: figures come from the earliest version of the month's files on the mirror; the email says when that \
+is a re-issue ([run.py]({CODE}run.py), [data.py]({CODE}data.py))
+- Late reporting: each month's file also carries actions that took effect in earlier months, so a month's count \
+keeps growing in later files ([facts.py]({CODE}facts.py))
+- Comparisons: only with the previous month's first version, which is at the same stage ([facts.py]({CODE}facts.py))
+- Hires and departures: actions that took effect in the month itself; other counts are everything in the month's \
+file ([facts.py]({CODE}facts.py))
+- Repeated rows: the files have no person identifier, so when an unusual share of a file's rows repeat the previous \
+month's file exactly, the email says so ([facts.py]({CODE}facts.py))
 - Selection: what the opening and bullets show ([render.py]({CODE}render.py))
 """
 
 
 def footer() -> str:
-    return f"How this is made, and past editions: {SITE}/{SLUG}/#how"
+    """The email's last line (render.body adds "Written with Claude. " only for the opt-in Claude opening)."""
+    return f"[How this is made]({SITE}/{SLUG}/#how)"
 
 
 def text() -> str:
