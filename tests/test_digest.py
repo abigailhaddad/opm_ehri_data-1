@@ -226,7 +226,8 @@ def test_methods_page_hard_codes_nothing_that_drifts():
     assert not hits, hits
     first, rest = md.split("\n\n", 1)
     for b in rest.strip().splitlines():
-        assert b.startswith("- ") and "](https://" in b, b
+        assert b.startswith("- ") and ("](https://" in b or b.startswith("- Caveat: ")), b   # a caveat needs no link
+    assert sum(b.startswith("- Caveat: ") for b in rest.splitlines()) <= 2
     for f in _re.findall(r"blob/main/(\S+?)\)", md):
         assert (ROOT / f).exists(), f
 
@@ -331,3 +332,31 @@ def test_lead_is_the_biggest_real_change_and_standing_facts_show_only_when_chang
     b = render.bullets(f)
     assert any(x.startswith("**Most hires:** the Department of Veterans Affairs") and "the Defense Department" in x for x in b)
     assert any(x.startswith("**How people left:** quits were the most common way out") for x in b)
+
+
+def test_repeated_rows_are_left_out_of_counts_and_comparisons_on_both_sides():
+    """September repeats 2 of August's State RIF rows; August repeats 1 of July's. New RIFs: 1 in September
+    (3 - 2), 1 in August (2 - 1), so 'the same as August', with the 2 repeats named, not counted."""
+    rif_old = (*ST, "DEPARTMENT OF STATE", "REDUCTION IN FORCE (RIF)", "N", "202605", "0201")
+    rif_aug = (*ST, "DEPARTMENT OF STATE", "REDUCTION IN FORCE (RIF)", "N", "202608", "0201")
+    rif_sep = (*VA, "VHA", "REDUCTION IN FORCE (RIF)", "N", "202609", "0610")
+    quit_ = (*VA, "VHA", "QUIT", "N", "202609", "0610")
+    acc = acc_rows([(*VA, "2210", "INFORMATION TECHNOLOGY MANAGEMENT", "202609")] * 3)
+    sep = sep_rows([rif_old, rif_aug, rif_sep, quit_])
+    pacc = acc_rows([(*VA, "2210", "INFORMATION TECHNOLOGY MANAGEMENT", "202608")] * 2)
+    psep = sep_rows([rif_old, rif_aug, (*VA, "VHA", "QUIT", "N", "202608", "0610")])
+    p2acc = acc_rows([(*VA, "2210", "INFORMATION TECHNOLOGY MANAGEMENT", "202607")])
+    p2sep = sep_rows([rif_old])
+    f = facts.compute("202609", acc, sep, "202608", pacc, psep, None, None, {}, p2acc, p2sep)
+    assert f["repeats_excluded"] and f["repeats"] == {"accessions": 0, "separations": 2}
+    assert f["rif"]["total"] == 1 and f["rif"]["prev_total"] == 1 and f["rif"]["repeated"] == 2
+    assert f["separations"]["total"] == 4                      # file totals keep every row
+    b = render.bullets(f)
+    rif_line = next(x for x in b if x.startswith("**Reductions in force:**"))
+    assert rif_line.startswith("**Reductions in force:** 1 new this month, the same as August, not counting 2 rows "
+                               "that repeat August's file (all at the State Department).")
+    assert render.unusual(f) is None or "left out of the counts above" in render.unusual(f)
+    assert "how this is made" not in (render.unusual(f) or "")   # no second link to the methods page
+    # Without the month before, last month's own repeats can't be found: nothing is left out on either side.
+    g = facts.compute("202609", acc, sep, "202608", pacc, psep, None, None, {})
+    assert not g["repeats_excluded"] and g["rif"]["total"] == 3 and g["rif"]["prev_total"] == 2

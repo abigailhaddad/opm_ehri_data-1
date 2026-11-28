@@ -41,10 +41,12 @@ def build(month: str, files: dict, cache: Path, use_llm: bool) -> dict:
              "separations": data.first(files, "separations", month),
              "employment": data.first_report(files, "employment", month)}
     prev_paths = {k: data.first_report(files, k, prev) for k in data.KINDS}
+    prev2_paths = {k: data.first_report(files, k, data.prev_month(month, 2)) for k in ("accessions", "separations")}
     hist_paths = {m: data.latest(files, "accessions", m) for m in (data.prev_month(month, i)
                                                                     for i in range(1, facts.RARE_LOOKBACK + 1))}
     hist_paths = {m: p for m, p in hist_paths.items() if p}
-    log({"month": month, "files": paths, "prev_first_files": prev_paths, "history_months": len(hist_paths)})
+    log({"month": month, "files": paths, "prev_first_files": prev_paths, "prev2_first_files": prev2_paths,
+         "history_months": len(hist_paths)})
     acc, sep = load(paths["accessions"], cache), load(paths["separations"], cache)
     pacc, psep = load(prev_paths["accessions"], cache), load(prev_paths["separations"], cache)
     if (pacc is None) != (psep is None):
@@ -56,7 +58,10 @@ def build(month: str, files: dict, cache: Path, use_llm: bool) -> dict:
             pemp = facts.n_rows(load(prev_paths["employment"], cache, ["count"]))
     history = {m: set(load(p, cache, ["occupational_series_code"])["occupational_series_code"].astype("string")
                       .str.strip().dropna()) for m, p in hist_paths.items()}
-    f = facts.compute(month, acc, sep, prev, pacc, psep, emp, pemp, history)
+    p2acc, p2sep = load(prev2_paths["accessions"], cache), load(prev2_paths["separations"], cache)
+    if p2acc is None or p2sep is None:
+        p2acc = p2sep = None
+    f = facts.compute(month, acc, sep, prev, pacc, psep, emp, pemp, history, p2acc, p2sep)
     f["file_versions"] = sorted({int(data.FILE_RE.match(paths[k]).group(3)) for k in ("accessions", "separations")})
     issue = data.release_issue(month, os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
     op = opening.write(f) if use_llm else {"status": "skipped", "problems": ["off (pass --llm)"], "attempts": []}

@@ -148,17 +148,24 @@ def bullets(f: dict) -> list[str]:
         b = f"**Deferred resignations:** {n(drp['total'])}"
         if "prev_total" in drp:
             b += f", {_move(drp['total'], drp['prev_total'], pm)}"
+        if drp.get("repeated"):
+            b += f", not counting {n(drp['repeated'])} {'row' if drp['repeated'] == 1 else 'rows'} that repeat {pm}'s file"
         if drp["total"] and drp["top"]:
             b += f"; most at {the(drp['top'][0]['agency'])} ({n(drp['top'][0]['n'])})"
         out.append(b + ".")
     rif = f["rif"]
-    if rif["total"] or rif.get("prev_total"):
-        b = f"**Reductions in force:** {n(rif['total'])}"
+    if rif["total"] or rif.get("prev_total") or rif.get("repeated"):
+        b = f"**Reductions in force:** {n(rif['total'])}" + (" new this month" if f.get("repeats_excluded") else "")
         if "prev_total" in rif:
             b += f", {_move(rif['total'], rif['prev_total'], pm)}"
         top = rif.get("largest")
+        if rif.get("repeated"):        # repeats are left out of the count above and of the comparison
+            rt = rif.get("repeated_top") or {}
+            b += f", not counting {n(rif['repeated'])} {'row' if rif['repeated'] == 1 else 'rows'} that repeat {pm}'s file"
+            if rt and rt["n"] * 2 > rif["repeated"]:
+                b += f" ({n(rt['n'])} of them at {the(rt['agency'])})" if rt["n"] != rif["repeated"] else f" (all at {the(rt['agency'])})"
         b += "."
-        if top:
+        if top and rif["total"]:
             rep = top.get("repeated_from_prev", 0)
             if rep and rep == top["n"]:
                 b += (f" The largest group, {n(top['n'])} at {the(top['agency'])}, were already in {pm}'s file, "
@@ -240,12 +247,12 @@ def unusual(f: dict) -> str | None:
     """At most one short sentence, only when this month's files are unusual; the standing caveats (first reports,
     late reporting, same-stage comparisons) are on the methods page."""
     mn, pm = data.month_name(f["month"]), data.month_name(f["prev_month"])
-    how = f"see [how this is made]({HOW})"
     if (f.get("file_versions") or [1]) != [1]:
-        return f"These numbers come from a re-issue of OPM's {mn} files, not the first report; {how}."
+        return f"These numbers come from a re-issue of OPM's {mn} files, not the first report."
     from .facts import repeats_notable
     if repeats_notable(f):
-        return f"Some {mn} rows repeat {pm} rows exactly; {how}."
+        return (f"Some {mn} rows repeat {pm} rows exactly; they are left out of the counts above."
+                if f.get("repeats_excluded") else f"Some {mn} rows repeat {pm} rows exactly.")
     return None
 
 
