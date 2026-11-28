@@ -133,6 +133,7 @@ def test_a_good_opening_passes():
     ("**Agencies:** the Department of Veterans Affairs hired 6 people.", "numbers not computed"),
     ("**Agencies:** 9 people were hired in September.", "file total described as September's own"),
     ("**Headcount:** headcount rose from 100 to 112.", "not a before/after pair"),
+    ("**Headcount:** headcount rose to 112 from 100.", "not a before/after pair"),
     ("**Headcount:** up 12 from August's first snapshot.", "wrong direction"),
     ("**Agencies:** the Department of Energy hired 5 people.", "agency name not in the figures"),
     ("**Agencies:** a dramatic 5 hires at the Department of Veterans Affairs.", "judgment word"),
@@ -264,6 +265,11 @@ def test_real_text_with_a_wrong_agency_or_month_claim_is_caught():
     assert any("Department of Energy" in x for x in p)
     assert any("file total described" in x for x in p)
     assert any("wrong direction" in x for x in p)
+    good = opening.Opening(lead=lead, bullets=["**Hiring up:** Department of Treasury hires rose to 1,229 from 708 in "
+                                               "August's first file.", "**Agencies:** most departures at the "
+                                               "Department of Veterans Affairs (3,335).",
+                                               "**Departures up:** the Department of Interior lists 1,808, up 1,075."])
+    assert opening.problems(good, f) == []
 
 
 def test_count_figures_skips_series_codes_and_years():

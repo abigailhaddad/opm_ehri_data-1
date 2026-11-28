@@ -266,10 +266,10 @@ def problems(op: Opening, f: dict) -> list[str]:
             out.append(f"gendered pronoun: {m.group(0)!r}")
         if extra := llm.numbers(body) - allowed_nums:
             out.append(f"numbers not computed by the code: {sorted(extra)}")
-        for m in re.finditer(r"from ([\d,]+) to ([\d,]+)", body):
-            p = (int(m.group(1).replace(",", "")), int(m.group(2).replace(",", "")))
-            if p not in pairs:
-                out.append(f"'from {m.group(1)} to {m.group(2)}' is not a before/after pair the code computed")
+        for m in re.finditer(r"\bfrom ([\d,]+) to ([\d,]+)|\bto ([\d,]+) from ([\d,]+)", body):
+            a, b = (m.group(1), m.group(2)) if m.group(1) else (m.group(4), m.group(3))
+            if (int(a.replace(",", "")), int(b.replace(",", ""))) not in pairs:
+                out.append(f"{m.group(0)!r} is not a before/after pair the code computed")
         for s in _sentences(body):
             nums = {int(x) for x in llm.numbers(s) if "." not in x}
             if nums & file_totals and re.search(rf"\bin {month}\b", s) and not re.search(r"\b(?:files?|lists?|listed)\b", s):
