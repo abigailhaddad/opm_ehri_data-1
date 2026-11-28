@@ -38,7 +38,7 @@ share is unusually large ([facts.py]({CODE}facts.py), [config/opm.yaml]({REPO}/b
 
 def footer() -> str:
     """The email's last line (render.body adds "Written with Claude. " only for the opt-in Claude opening)."""
-    return f"[How this is made]({SITE}/{SLUG}/#how)"
+    return f"[How this is made]({SITE}/{SLUG}/#how) · [Code]({REPO})"
 
 
 def text() -> str:

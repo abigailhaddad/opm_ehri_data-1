@@ -113,7 +113,8 @@ def test_body_short_caveat_only_when_unusual_and_one_footer_line():
     assert "Most hires" not in b and "How people left" not in b     # standing facts only when they change
     assert "first-report numbers" not in b and "Comparisons are with" not in b   # standing caveats: methods page
     assert "The files:" not in b and "huggingface.co" not in b                   # data links: methods page
-    assert b.rstrip().splitlines()[-1] == "[How this is made](https://data-stories.abigailhaddad.com/opm/#how)"
+    assert b.rstrip().splitlines()[-1] == ("[How this is made](https://data-stories.abigailhaddad.com/opm/#how)"
+                                                " · [Code](https://github.com/abigailhaddad/opm_ehri_data-1)")
     assert "**Reductions in force:** 2, up 1 from August. Most were at the State Department (2)." in b   # every row counted
     assert "repeat" not in b
     assert "(2210)" not in b and "\n  - IT management:" in b                    # tech: one sub-line per series, no codes
@@ -131,7 +132,8 @@ def test_body_short_caveat_only_when_unusual_and_one_footer_line():
     f["file_versions"] = [3]
     assert render.unusual(f).startswith("These numbers come from a re-issue of OPM's September files")
     assert render.body(f, paths, None, {"lead": "L.", "bullets": ["**X:** y."]}).rstrip().splitlines()[-1] == (
-        "Written with Claude. [How this is made](https://data-stories.abigailhaddad.com/opm/#how)")
+        "Written with Claude. [How this is made](https://data-stories.abigailhaddad.com/opm/#how)"
+        " · [Code](https://github.com/abigailhaddad/opm_ehri_data-1)")
 
 
 def ok_opening():
