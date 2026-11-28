@@ -1,4 +1,4 @@
-"""How the OPM data releases email is made. Shown on data-stories.abigailhaddad.com/opm/#how (from methods/opm.md,
+"""How the OPM email is made. Shown on data-stories.abigailhaddad.com/opm/#how (from methods/opm.md,
 which `python -m opm_digest.methods` writes); each email ends with one line linking there. tests/test_digest.py
 checks the committed file matches this module and states nothing that lives in code.
 """
@@ -37,8 +37,9 @@ share is unusually large ([facts.py]({CODE}facts.py), [config/opm.yaml]({REPO}/b
 
 
 def footer() -> str:
-    """The email's last line (render.body adds "Written with Claude. " only for the opt-in Claude opening)."""
-    return f"[How this is made]({SITE}/{SLUG}/#how) · [Code]({REPO})"
+    """The email's last line (render.body adds TEXT["written_with_claude"] only for the opt-in Claude opening)."""
+    from .facts import TEXT
+    return TEXT["footer"].format(site=SITE, slug=SLUG, repo=REPO)
 
 
 def text() -> str:

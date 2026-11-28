@@ -12,7 +12,7 @@ This is a fork of [Impact-Map/opm_ehri_data](https://github.com/Impact-Map/opm_e
 
 - [`.github/workflows/daily_check.yml`](.github/workflows/daily_check.yml) runs [`run_daily.py`](run_daily.py) and [`opm_pipeline/`](opm_pipeline/): Impact-Map's pipeline, which finds new OPM files, converts them to parquet and uploads them (see [`HANDOFF.md`](HANDOFF.md))
 - [`.github/workflows/opm_digest.yml`](.github/workflows/opm_digest.yml) runs [`opm_digest/`](opm_digest/): the email, written entirely by code, for a newly released month; it says when it saves a draft or sends
-- [`facts.py`](opm_digest/facts.py): every number in the email; [`render.py`](opm_digest/render.py): what the email shows
+- [`facts.py`](opm_digest/facts.py): every number in the email; [`render.py`](opm_digest/render.py): what the email shows; [`config/opm.yaml`](config/opm.yaml): every word of it (topic name, subject, sentences, footer)
 
 ## Running locally
 

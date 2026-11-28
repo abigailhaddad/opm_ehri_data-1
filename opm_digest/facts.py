@@ -19,7 +19,6 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-TECH_SERIES = {"2210": "IT management (2210)", "1550": "computer science (1550)", "1560": "data science (1560)"}
 RARE_LOOKBACK = 24        # months of files a series must be absent from to count as "first hire in N months"
 RARE_MIN_LOOKBACK = 12    # fewer months of history on the mirror than this: no rare-series fact
 # The repeat alarm's threshold: the share of a file's rows identical to rows in the previous month's file at which
@@ -27,19 +26,12 @@ RARE_MIN_LOOKBACK = 12    # fewer months of history on the mirror than this: no 
 # pair on the mirror; see config/opm.yaml.
 CONFIG = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "opm.yaml").read_text(encoding="utf-8"))
 REPEAT_ALARM_SHARE = float(CONFIG["repeat_alarm_share"])
+TEXT = CONFIG["text"]   # every word of the email: config/opm.yaml text:
+TECH_SERIES = {code: f"{name} ({code})" for code, name in TEXT["tech_series"].items()}
 TOP = 3
 
-SEPARATION_LABELS = {   # OPM's separation_category -> plain words (unknown categories keep OPM's label)
-    "QUIT": "quit",
-    "RETIREMENT - VOLUNTARY": "voluntary retirement",
-    "RETIREMENT - EARLY OUT": "early-out retirement",
-    "RETIREMENT - OTHER": "other retirement",
-    "TERMINATION (EXPIRED APPT/OTHER)": "termination (expired appointment or other)",
-    "TRANSFER OUT - INDIVIDUAL TRANSFER": "transfer to another agency",
-    "TRANSFER OUT - MASS TRANSFER": "mass transfer out",
-    "REDUCTION IN FORCE (RIF)": "reduction in force",
-    "OTHER SEPARATION": "other separation",
-}
+# OPM's separation_category -> plain words (unknown categories keep OPM's label); config/opm.yaml text:
+SEPARATION_LABELS = {cat: words[0] for cat, words in TEXT["separation_types"].items()}
 ABBREV = {"NAT": "National", "DEV": "Development", "CORP": "Corporation", "FED": "Federal", "ADMIN": "Administration",
           "COMM": "Commission", "DEPT": "Department", "INTL": "International", "SVC": "Service", "SVCS": "Services"}
 _SMALL = {"of", "and", "the", "for", "in", "on", "to", "a", "an", "or", "at", "by"}

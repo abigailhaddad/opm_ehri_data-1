@@ -1,4 +1,4 @@
-# Settings for the OPM data releases email (opm_digest/).
+# Settings and text for the OPM data releases email (opm_digest/).
 #
 # repeat_alarm_share: the share of a month's accessions or separations rows that are identical in every column to
 # rows in the previous month's file at which the email says the file looks like a processing error and the
@@ -8,3 +8,76 @@
 # 4.5% (accessions, Jun 2026) and 3.7% (separations, Jun 2026), all in 2026. 20% is more than four times the
 # largest normal month; a duplication on the scale of ~10,000 rows in a ~20,000-row file would be ~50%.
 repeat_alarm_share: 0.20
+
+# text: every word of the email that code writes (the opt-in Claude opening is checked in opening.py). {placeholders}
+# are filled by opm_digest/render.py; numbers come in already formatted. Grammar helpers ("and" lists, "the" before
+# agency names) stay in render.py.
+#   tag               the Buttondown tag, exactly (topic-mail sends to it; posts/opm/*.md front matter carries it)
+#   separation_types  OPM's separation_category -> [singular, plural] plain words; unknown categories keep OPM's label
+#   tech_series       series code -> name for the tech-jobs bullet (facts.py counts these codes)
+text:
+  tag: OPM data releases
+  subject: "OPM's {month} workforce data is out"
+  lead: "The biggest change in OPM's {month} data: {what}, {now}, {direction} from {before} in {prev}."
+  lead_no_comparison: "OPM's {month} data is out. The mirror has no first report for {prev}, so there are no comparisons this month."
+  lead_no_large_change: "OPM's {month} data is out, with no large changes from {prev}."
+  measures:
+    hires_in_month: hires that took effect in the month
+    departures_in_month: departures that took effect in the month
+    deferred_resignations: deferred resignations
+    reductions_in_force: reductions in force
+    hires_at: "hires at {agency}"
+    departures_at: "departures at {agency}"
+  up: up
+  down: down
+  move: "{direction} {n} from {prev}"
+  move_none: "the same as {prev}"
+  hires: "**Hires:** {n} took effect in {month}, {move}."
+  departures: "**Departures:** {n} took effect in {month}, {move}."
+  hires_no_comparison: "**Hires:** {n} took effect in {month}."
+  departures_no_comparison: "**Departures:** {n} took effect in {month}."
+  rise_hires: "**Biggest rise in hires:** {agency}, up {diff} to {n}."
+  rise_departures: "**Biggest rise in departures:** {agency}, up {diff} to {n}."
+  most_hires: "**Most hires:** {agency} ({n}), taking over from {prev_agency}, which led in {prev}."
+  most_departures: "**Most departures:** {agency} ({n}), taking over from {prev_agency}, which led in {prev}."
+  how_people_left: "**How people left:** {now} were the most common way out ({n}), replacing {before}."
+  deferred_resignations: "**Deferred resignations:** {n}"
+  deferred_top: "; the most at {agency} ({n})"
+  reductions_in_force: "**Reductions in force:** {n}"
+  rif_most: " Most were at {agency} ({n})."
+  rif_largest: " The largest group was at {agency} ({n})."
+  headcount: "**Headcount:** {n} employees"
+  change: ", {move}"
+  tech: "**Tech jobs:**"
+  tech_line: "{series}: {hires} ({hires_change}), {departures} ({departures_change})"
+  tech_line_no_comparison: "{series}: {hires}, {departures}"
+  hire_one: "{n} hire"
+  hire_many: "{n} hires"
+  departure_one: "{n} departure"
+  departure_many: "{n} departures"
+  no_change: no change
+  rare: "**First hires in {months} months:** {items}"
+  rare_item: "{series} jobs at {agencies}"
+  rare_more: ", and {n} more series"
+  repeat_one: "OPM's {month} {kinds} file repeats about {nums} rows from {prev}'s, which looks like a processing error; counts include them."
+  repeat_many: "OPM's {month} {kinds} files repeat about {nums} rows from {prev}'s, which looks like a processing error; counts include them."
+  repeat_kinds:
+    accessions: hires
+    separations: departures
+  reissue: "These numbers come from a re-issue of OPM's {month} files, not the first report."
+  written_with_claude: "Written with Claude. "
+  footer: "[How this is made]({site}/{slug}/#how) · [Code]({repo})"
+  separation_types:
+    QUIT: [quit, quits]
+    RETIREMENT - VOLUNTARY: [voluntary retirement, voluntary retirements]
+    RETIREMENT - EARLY OUT: [early-out retirement, early-out retirements]
+    RETIREMENT - OTHER: [other retirement, other retirements]
+    TERMINATION (EXPIRED APPT/OTHER): [termination (expired appointment or other), terminations (expired appointment or other)]
+    TRANSFER OUT - INDIVIDUAL TRANSFER: [transfer to another agency, transfers to another agency]
+    TRANSFER OUT - MASS TRANSFER: [mass transfer out, mass transfers out]
+    REDUCTION IN FORCE (RIF): [reduction in force, reductions in force]
+    OTHER SEPARATION: [other separation, other separations]
+  tech_series:
+    "2210": IT management
+    "1550": computer science
+    "1560": data science

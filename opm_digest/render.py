@@ -5,20 +5,11 @@ from __future__ import annotations
 import re
 
 from . import data
+from .facts import TEXT
 from .methods import footer
 
-PLURAL = {   # facts.SEPARATION_LABELS value -> (singular, plural)
-    "quit": ("quit", "quits"),
-    "voluntary retirement": ("voluntary retirement", "voluntary retirements"),
-    "early-out retirement": ("early-out retirement", "early-out retirements"),
-    "other retirement": ("other retirement", "other retirements"),
-    "termination (expired appointment or other)": ("termination (expired appointment or other)",
-                                                   "terminations (expired appointment or other)"),
-    "transfer to another agency": ("transfer to another agency", "transfers to another agency"),
-    "mass transfer out": ("mass transfer out", "mass transfers out"),
-    "reduction in force": ("reduction in force", "reductions in force"),
-    "other separation": ("other separation", "other separations"),
-}
+T = TEXT   # every word of the email: the text: section of config/opm.yaml
+PLURAL = {words[0]: tuple(words) for words in T["separation_types"].values()}   # label -> (singular, plural)
 SHOW_TYPES = 5
 HOW = "https://data-stories.abigailhaddad.com/opm/#how"
 
@@ -68,13 +59,13 @@ def the(agency: str) -> str:
 
 
 def series_name(s: str) -> str:
-    """'IT management (2210)' -> 'IT management': series codes stay out of the text."""
+    """'Biology (0401)' -> 'Biology': series codes stay out of the text."""
     return re.sub(r"\s*\(\d{4}\)$", "", s)
 
 
 def subject(f: dict) -> str:
     m = data.month_label(f["month"])
-    return f"OPM's {m} workforce data is out"
+    return T["subject"].format(month=m)
 
 
 LEAD_MIN_DIFF = 100   # a lead change must move at least this many people (no "RIFs tripled, 2 to 6")
@@ -83,17 +74,18 @@ LEAD_MIN_BASE = 20    # and start from at least this many, so the ratio means so
 
 def _measures(f: dict) -> list[tuple[str, int, int]]:
     """(phrase, now, before) for the lead: same-stage counts in both months."""
-    out = [("hires that took effect in the month", f["accessions"]["in_month"], f["accessions"]["prev_in_month"]),
-           ("departures that took effect in the month", f["separations"]["in_month"], f["separations"]["prev_in_month"])]
+    ms = T["measures"]
+    out = [(ms["hires_in_month"], f["accessions"]["in_month"], f["accessions"]["prev_in_month"]),
+           (ms["departures_in_month"], f["separations"]["in_month"], f["separations"]["prev_in_month"])]
     drp = f.get("drp")
     if drp and "prev_total" in drp:
-        out.append(("deferred resignations", drp["total"], drp["prev_total"]))
+        out.append((ms["deferred_resignations"], drp["total"], drp["prev_total"]))
     if "prev_total" in f["rif"]:
-        out.append(("reductions in force", f["rif"]["total"], f["rif"]["prev_total"]))
+        out.append((ms["reductions_in_force"], f["rif"]["total"], f["rif"]["prev_total"]))
     for x in f["agencies"].get("accessions_up") or []:
-        out.append((f"hires at {the(x['agency'])}", x["n"], x["prev"]))
+        out.append((ms["hires_at"].format(agency=the(x["agency"])), x["n"], x["prev"]))
     for x in f["agencies"].get("separations_up") or []:
-        out.append((f"departures at {the(x['agency'])}", x["n"], x["prev"]))
+        out.append((ms["departures_at"].format(agency=the(x["agency"])), x["n"], x["prev"]))
     return out
 
 
@@ -101,17 +93,18 @@ def lead(f: dict) -> str:
     """The largest relative change, among changes of at least LEAD_MIN_DIFF people from at least LEAD_MIN_BASE."""
     m, pm = data.month_label(f["month"]), data.month_name(f["prev_month"])
     if not f["comparable"]:
-        return f"OPM's {m} data is out. The mirror has no first report for {pm}, so there are no comparisons this month."
+        return T["lead_no_comparison"].format(month=m, prev=pm)
     cands = [(max(a, b) / min(a, b), ph, a, b) for ph, a, b in _measures(f) if min(a, b) >= LEAD_MIN_BASE and abs(a - b) >= LEAD_MIN_DIFF]
     if not cands:
-        return f"OPM's {m} data is out, with no large changes from {pm}."
+        return T["lead_no_large_change"].format(month=m, prev=pm)
     _, ph, a, b = max(cands, key=lambda c: c[0])
-    return f"The biggest change in OPM's {m} data: {ph}, {n(a)}, {'up' if a > b else 'down'} from {n(b)} in {pm}."
+    return T["lead"].format(month=m, what=ph, now=n(a), direction=T["up"] if a > b else T["down"], before=n(b), prev=pm)
 
 
 def _move(cur: int, prev: int, pm: str) -> str:
     d = cur - prev
-    return f"the same as {pm}" if d == 0 else f"{'up' if d > 0 else 'down'} {n(abs(d))} from {pm}"
+    return T["move_none"].format(prev=pm) if d == 0 else T["move"].format(direction=T["up"] if d > 0 else T["down"],
+                                                                          n=n(abs(d)), prev=pm)
 
 
 def bullets(f: dict) -> list[str]:
@@ -121,76 +114,83 @@ def bullets(f: dict) -> list[str]:
     a, s = f["accessions"], f["separations"]
     out = []
     if f["comparable"]:
-        out += [f"**Hires:** {n(a['in_month'])} took effect in {mn}, {_move(a['in_month'], a['prev_in_month'], pm)}.",
-                f"**Departures:** {n(s['in_month'])} took effect in {mn}, {_move(s['in_month'], s['prev_in_month'], pm)}."]
+        out += [T["hires"].format(n=n(a["in_month"]), month=mn, move=_move(a["in_month"], a["prev_in_month"], pm)),
+                T["departures"].format(n=n(s["in_month"]), month=mn, move=_move(s["in_month"], s["prev_in_month"], pm))]
     else:
-        out += [f"**Hires:** {n(a['in_month'])} took effect in {mn}.",
-                f"**Departures:** {n(s['in_month'])} took effect in {mn}."]
+        out += [T["hires_no_comparison"].format(n=n(a["in_month"]), month=mn),
+                T["departures_no_comparison"].format(n=n(s["in_month"]), month=mn)]
     ag = f["agencies"]
     if ag.get("accessions_up"):
         x = ag["accessions_up"][0]
-        out.append(f"**Biggest rise in hires:** {the(x['agency'])}, up {n(x['diff'])} to {n(x['n'])}.")
+        out.append(T["rise_hires"].format(agency=the(x["agency"]), diff=n(x["diff"]), n=n(x["n"])))
     if ag.get("separations_up"):
         x = ag["separations_up"][0]
-        out.append(f"**Biggest rise in departures:** {the(x['agency'])}, up {n(x['diff'])} to {n(x['n'])}.")
-    for k, prevk, what in (("most_accessions", "prev_most_accessions", "hires"),
-                           ("most_separations", "prev_most_separations", "departures")):
+        out.append(T["rise_departures"].format(agency=the(x["agency"]), diff=n(x["diff"]), n=n(x["n"])))
+    for k, prevk, tmpl in (("most_accessions", "prev_most_accessions", T["most_hires"]),
+                           ("most_separations", "prev_most_separations", T["most_departures"])):
         cur, prev = ag[k][:1], ag.get(prevk) or []
         if cur and prev and cur[0]["agency_code"] != prev[0]["agency_code"]:
-            out.append(f"**Most {what}:** {the(cur[0]['agency'])} ({n(cur[0]['n'])}), taking over from "
-                       f"{the(prev[0]['agency'])}, which led in {pm}.")
+            out.append(tmpl.format(agency=the(cur[0]["agency"]), n=n(cur[0]["n"]), prev_agency=the(prev[0]["agency"]),
+                                   prev=pm))
     types = f["separation_types"]
     if types and f.get("prev_top_separation_type") and types[0]["label"] != f["prev_top_separation_type"]:
-        out.append(f"**How people left:** {PLURAL.get(types[0]['label'], (0, types[0]['label']))[1]} were the most "
-                   f"common way out ({n(types[0]['n'])}), replacing {PLURAL.get(f['prev_top_separation_type'], (0, f['prev_top_separation_type']))[1]}.")
+        out.append(T["how_people_left"].format(now=PLURAL.get(types[0]["label"], (0, types[0]["label"]))[1], n=n(types[0]["n"]),
+                   before=PLURAL.get(f["prev_top_separation_type"], (0, f["prev_top_separation_type"]))[1]))
     drp = f.get("drp")
     if drp and (drp["total"] or drp.get("prev_total")):
-        b = f"**Deferred resignations:** {n(drp['total'])}"
+        b = T["deferred_resignations"].format(n=n(drp["total"]))
         if "prev_total" in drp:
-            b += f", {_move(drp['total'], drp['prev_total'], pm)}"
+            b += T["change"].format(move=_move(drp["total"], drp["prev_total"], pm))
         if drp["total"] and drp["top"]:
-            b += f"; the most at {the(drp['top'][0]['agency'])} ({n(drp['top'][0]['n'])})"   # largest, not a majority
+            b += T["deferred_top"].format(agency=the(drp["top"][0]["agency"]), n=n(drp["top"][0]["n"]))   # largest, not a majority
         out.append(b + ".")
     rif = f["rif"]
     if rif["total"] or rif.get("prev_total"):
-        b = f"**Reductions in force:** {n(rif['total'])}"
+        b = T["reductions_in_force"].format(n=n(rif["total"]))
         if "prev_total" in rif:
-            b += f", {_move(rif['total'], rif['prev_total'], pm)}"
+            b += T["change"].format(move=_move(rif["total"], rif["prev_total"], pm))
         b += "."
         top = rif.get("largest")
         if top and rif["total"]:
-            b += (f" Most were at {the(top['agency'])} ({n(top['n'])})." if top["n"] * 2 > rif["total"] else
-                  f" The largest group was at {the(top['agency'])} ({n(top['n'])}).")
+            b += (T["rif_most"] if top["n"] * 2 > rif["total"] else T["rif_largest"]).format(agency=the(top["agency"]),
+                                                                                            n=n(top["n"]))
         out.append(b)
     emp = f.get("employment")
     if emp:
-        b = f"**Headcount:** {n(emp['total'])} employees"
+        b = T["headcount"].format(n=n(emp["total"]))
         if "prev_total" in emp:
-            b += f", {_move(emp['total'], emp['prev_total'], pm)}"
+            b += T["change"].format(move=_move(emp["total"], emp["prev_total"], pm))
         out.append(b + ".")
     tech = []
     for t in f["tech"]:
         if f["comparable"]:
-            tech.append(f"{series_name(t['series'])}: {_count(t['accessions'], 'hire')} ({_signed(t['accessions'] - t['prev_accessions'])}), "
-                        f"{_count(t['separations'], 'departure')} ({_signed(t['separations'] - t['prev_separations'])})")
+            tech.append(T["tech_line"].format(series=series_name(t["series"]), hires=_hires(t["accessions"]),
+                                              hires_change=_signed(t["accessions"] - t["prev_accessions"]),
+                                              departures=_departures(t["separations"]),
+                                              departures_change=_signed(t["separations"] - t["prev_separations"])))
         else:
-            tech.append(f"{series_name(t['series'])}: {_count(t['accessions'], 'hire')}, {_count(t['separations'], 'departure')}")
+            tech.append(T["tech_line_no_comparison"].format(series=series_name(t["series"]), hires=_hires(t["accessions"]),
+                                                            departures=_departures(t["separations"])))
     if tech:
-        out.append("**Tech jobs:**" + "".join(f"\n  - {x[:1].upper()}{x[1:]}" for x in tech))   # one short sub-line per series
+        out.append(T["tech"] + "".join(f"\n  - {x[:1].upper()}{x[1:]}" for x in tech))   # one short sub-line per series
     rare = f.get("rare_series") or []
     if rare:
-        items = [f"{r['series']} jobs at {and_list([the(x) for x in r['agencies']])}" for r in rare[:3]]
-        out.append(f"**First hires in {rare[0]['months_checked']} months:** {and_list(items)}"
-                   + (f", and {len(rare) - 3} more series" if len(rare) > 3 else "") + ".")
+        items = [T["rare_item"].format(series=r["series"], agencies=and_list([the(x) for x in r["agencies"]])) for r in rare[:3]]
+        out.append(T["rare"].format(months=rare[0]["months_checked"], items=and_list(items))
+                   + (T["rare_more"].format(n=len(rare) - 3) if len(rare) > 3 else "") + ".")
     return out
 
 
-def _count(k: int, word: str) -> str:
-    return f"{n(k)} {word}{'' if k == 1 else 's'}"
+def _hires(k: int) -> str:
+    return (T["hire_one"] if k == 1 else T["hire_many"]).format(n=n(k))
+
+
+def _departures(k: int) -> str:
+    return (T["departure_one"] if k == 1 else T["departure_many"]).format(n=n(k))
 
 
 def _signed(d: int) -> str:
-    return "no change" if d == 0 else f"{'+' if d > 0 else '-'}{n(abs(d))}"
+    return T["no_change"] if d == 0 else f"{'+' if d > 0 else '-'}{n(abs(d))}"
 
 
 def caveat(f: dict) -> str:
@@ -237,13 +237,11 @@ def unusual(f: dict) -> str | None:
     from .facts import repeats_alarm
     kinds = repeats_alarm(f)
     if kinds:   # a processing-error scale repeat of last month's file (facts.repeats_alarm, config/opm.yaml)
-        which = {"accessions": "hires", "separations": "departures"}
-        files = and_list([which[k] for k in kinds]) + (" files" if len(kinds) > 1 else " file")
+        which = and_list([T["repeat_kinds"][k] for k in kinds])
         nums = and_list([about(f["repeats"][k]) for k in kinds])
-        return (f"OPM's {mn} {files} {'repeat' if len(kinds) > 1 else 'repeats'} about {nums} rows from {pm}'s, "
-                "which looks like a processing error; counts include them.")
+        return (T["repeat_many"] if len(kinds) > 1 else T["repeat_one"]).format(month=mn, kinds=which, nums=nums, prev=pm)
     if (f.get("file_versions") or [1]) != [1]:
-        return f"These numbers come from a re-issue of OPM's {mn} files, not the first report."
+        return T["reissue"].format(month=mn)
     return None
 
 
@@ -264,5 +262,5 @@ def body(f: dict, paths: dict, issue: dict | None, opening: dict | None = None) 
     note = unusual(f)
     if note:
         out += [note, ""]
-    out.append(("Written with Claude. " if opening else "") + footer())
+    out.append((T["written_with_claude"] if opening else "") + footer())
     return "\n".join(out) + "\n"

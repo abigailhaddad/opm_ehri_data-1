@@ -1,4 +1,4 @@
-"""Build (and optionally send) the OPM data releases email for the newest release.
+"""Build (and optionally send) the OPM email for the newest release.
 
     python -m opm_digest.run --mode dry-run --out out/            # newest release, files only
     python -m opm_digest.run --month 202608 --mode draft --example --preview-to you@example.org

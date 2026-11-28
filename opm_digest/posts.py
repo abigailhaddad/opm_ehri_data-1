@@ -11,8 +11,10 @@ import datetime as dt
 import json
 from pathlib import Path
 
+from .facts import TEXT
+
 SENT = {"about_to_send", "in_flight", "sent", "scheduled", "imported"}
-TOPIC = "OPM data releases"
+TOPIC = TEXT["tag"]   # the Buttondown tag: config/opm.yaml text:
 SLUG = "opm"
 
 
