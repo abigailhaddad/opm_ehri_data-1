@@ -119,27 +119,36 @@ class Opening(BaseModel):
     bullets: list[str]
 
 
-SYSTEM = """You write the top of a monthly email about OPM's new federal workforce data files, for reporters,
-researchers and federal workers who quote these numbers. Below your text the email prints a caveat about late
-reporting and links to the files.
+SYSTEM = """You write the top of a monthly email about OPM's new federal workforce data, for reporters,
+researchers and federal workers. Below your text the email prints, in code, a "Since <last month>" list (hires and departures that took
+effect in each month, the agencies with the biggest rises, deferred resignations, reductions in force and
+headcount, each with its change), then a note on late reporting and links to the files. Don't repeat that list
+number for number; say what stands out and why it's interesting, and use other details for the bullets.
+Readers found earlier versions to be walls of numbers and jargon. Write the way a good reporter would tell a
+friend what's new: short, plain, a few facts, almost no numbers.
 
 Write:
-- lead: one plain sentence (two at most, 45 words) on the single most striking thing in this month's files,
-  then the file totals.
-- bullets: three to six bullets, each ONE concrete finding in at most 35 words and at most 4 numbers. Start each
+- lead: ONE short sentence (at most 25 words) on the single most interesting thing this month, with at most one
+  number. Not the file totals; not a list of counts.
+- bullets: three to five bullets, each one concrete finding in at most 25 words and at most 2 numbers. Start each
   with a short bold label and a colon, like "**Deferred resignations:** ...". Pick what a reporter would quote:
-  how people left, which agencies hired and lost the most, the biggest change from the previous month's first
-  file, reductions in force, tech jobs, a series hired for the first time in many months. Leave out the small
-  stuff; the files are linked below for anyone who wants every count.
+  how people left, which agencies hired or lost the most, the biggest change from last month, reductions in force,
+  tech jobs, a job series hired for the first time in many months. Skip the rest; the files are linked below.
+
+Words:
+- Say "hires" and "departures" (or "people hired", "people who left"), never "accessions" or "separations".
+- Don't say "first file", "the August file lists" or "file" at all unless you use a total_in_file number. Prefer
+  the took_effect_in_<month> numbers: "18,566 hires took effect in August".
+- For comparisons, just say "than in July" or "up from July"; the note below explains that both months are
+  first reports.
+- Don't pair a number with its change ("1,640, up 951 from 689"); give one of them.
 
 Rules:
 - Use only numbers in the input, written the same way (commas). No percentages. Don't add or subtract numbers
   yourself; use the changes the input gives.
-- A file total ("total_in_file") is the file's, not the month's: write "the September file lists 22,163", never
-  "22,163 people were hired in September". Numbers under took_effect_in_<month> can be described as taking
-  effect in that month.
-- Compare only with the previous month's first file. Never compare with a year earlier; never call a count
-  final, complete, a record, the highest or lowest.
+- A file total (total_in_file) is not the month's count: if you use one, write "the September file lists 22,163",
+  never "22,163 people were hired in September".
+- Never compare with a year earlier; never call a count final, complete, a record, the highest or lowest.
 - Rows identical to rows in the previous file: say "identical to rows in August's file" (or the month in the
   input); never call them duplicates, errors or the same people.
 - Name agencies exactly as the input does. Don't explain causes (no policies, programs or reasons the input
@@ -193,7 +202,9 @@ def _pairs(f: dict) -> set[tuple[int, int]]:
     return out
 
 
-MAX_NUMBERS = 5     # per bullet: walls of counts are what the user found boring
+MAX_NUMBERS = 2     # per bullet: walls of counts are what the user found boring
+MAX_LEAD_NUMBERS = 1
+JARGON = re.compile(r"\b(accessions?|separations?|first (?:file|snapshot)s?)\b", re.I)
 DIFF_KEYS = ("diff", "change", "change_in_file_total", "change_in_took_effect_in_own_month")
 
 
@@ -242,13 +253,15 @@ def problems(op: Opening, f: dict) -> list[str]:
     lead, bullets = op.lead.strip(), [b.strip() for b in op.bullets]
     if not lead:
         out.append("empty lead")
-    if not 3 <= len(bullets) <= 6:
-        out.append(f"{len(bullets)} bullets; write 3 to 6")
-    if len(_sentences(lead)) > 2 or len(lead.split()) > 45:
-        out.append("lead too long (at most 2 sentences, 45 words)")
+    if not 3 <= len(bullets) <= 5:
+        out.append(f"{len(bullets)} bullets; write 3 to 5")
+    if len(_sentences(lead)) > 1 or len(lead.split()) > 25:
+        out.append("lead too long (one sentence, at most 25 words)")
+    if (k := count_figures(lead)) > MAX_LEAD_NUMBERS:
+        out.append(f"lead has {k} figures; use at most {MAX_LEAD_NUMBERS}")
     for b in bullets:
-        if len(b.split()) > 40:
-            out.append(f"bullet too long (over 40 words): {b[:60]!r}")
+        if len(b.split()) > 30:
+            out.append(f"bullet too long (over 30 words): {b[:60]!r}")
         if not re.match(r"^\*\*[^*]{2,40}:\*\* \S", b):
             out.append(f"bullet must start with a bold label and colon: {b[:40]!r}")
     file_totals = {f[k]["total"] for k in ("accessions", "separations")}
@@ -281,6 +294,8 @@ def problems(op: Opening, f: dict) -> list[str]:
                          (CONTRADICTS, "contradicts the late-reporting caveat or adds a claim the code didn't make")):
             if m := rx.search(body):
                 out.append(f"{what}: {m.group(0)!r}")
+        if m := JARGON.search(t):
+            out.append(f"jargon (say hires/departures, not file talk): {m.group(0)!r}")
         if m := GENDERED.search(body):
             out.append(f"gendered pronoun: {m.group(0)!r}")
         if extra := llm.numbers(body) - allowed_nums:

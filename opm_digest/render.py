@@ -53,15 +53,13 @@ def the(agency: str) -> str:
 
 def subject(f: dict) -> str:
     m = data.month_label(f["month"])
-    return f"OPM's {m} files: {n(f['accessions']['total'])} joining, {n(f['separations']['total'])} leaving"
+    return f"OPM's {m} workforce data is out"
 
 
 def lead(f: dict) -> str:
     m, mn = data.month_label(f["month"]), data.month_name(f["month"])
     a, s = f["accessions"], f["separations"]
-    return (f"OPM's {m} files list {n(a['total'])} people joining federal agencies and {n(s['total'])} leaving. "
-            f"Of those, {n(a['in_month'])} hires and {n(s['in_month'])} departures took effect in {mn}; the rest "
-            "took effect earlier and were reported late.")
+    return f"OPM's {m} data is out: {n(a['in_month'])} hires took effect in {mn}."
 
 
 def bullets(f: dict) -> list[str]:
@@ -76,8 +74,6 @@ def bullets(f: dict) -> list[str]:
     drp = f.get("drp")
     if drp and drp["total"]:
         b += f" {n(drp['total'])} departures are marked as deferred resignations"
-        if "prev_total" in drp:
-            b += f", against {n(drp['prev_total'])} in {pm}'s file"
         top = drp["top"][0]
         b += f"; {n(top['n'])} of them at {the(top['agency'])}."
     out.append(b)
@@ -86,16 +82,6 @@ def bullets(f: dict) -> list[str]:
     fmt = lambda xs: and_list([f"{the(x['agency'])} ({n(x['n'])})" for x in xs])  # noqa: E731
     out.append(f"**Agencies:** most hires at {fmt(ag['most_accessions'])}; most departures at "
                f"{fmt(ag['most_separations'])}.")
-    ups = []
-    if ag.get("separations_up"):
-        x = ag["separations_up"][0]
-        ups.append(f"departures at {the(x['agency'])} rose from {n(x['prev'])} to {n(x['n'])}")
-    if ag.get("accessions_up"):
-        x = ag["accessions_up"][0]
-        ups.append(f"hires at {the(x['agency'])} rose from {n(x['prev'])} to {n(x['n'])}")
-    if ups:
-        out.append(f"**Biggest increases from {pm}'s file:** " + "; ".join(ups) + ".")
-
     rif = f["rif"]
     if rif["total"]:
         top = rif["largest"]
@@ -121,14 +107,38 @@ def bullets(f: dict) -> list[str]:
               + (f", and {len(rare) - 3} more series" if len(rare) > 3 else "") + ".")
     out.append(b)
 
+    return out
+
+
+def _move(cur: int, prev: int, pm: str) -> str:
+    d = cur - prev
+    return f"the same as {pm}" if d == 0 else f"{'up' if d > 0 else 'down'} {n(abs(d))} from {pm}"
+
+
+def changes(f: dict) -> list[str]:
+    """Code-written comparisons with the previous month's first report, same stage. Empty when not comparable."""
+    if not f["comparable"]:
+        return []
+    mn, pm = data.month_name(f["month"]), data.month_name(f["prev_month"])
+    a, s = f["accessions"], f["separations"]
+    out = [f"**Hires:** {n(a['in_month'])} took effect in {mn}, {_move(a['in_month'], a['prev_in_month'], pm)}.",
+           f"**Departures:** {n(s['in_month'])} took effect in {mn}, {_move(s['in_month'], s['prev_in_month'], pm)}."]
+    ag = f["agencies"]
+    if ag.get("accessions_up"):
+        x = ag["accessions_up"][0]
+        out.append(f"**Biggest rise in hires:** {the(x['agency'])}, up {n(x['diff'])} to {n(x['n'])} in the file.")
+    if ag.get("separations_up"):
+        x = ag["separations_up"][0]
+        out.append(f"**Biggest rise in departures:** {the(x['agency'])}, up {n(x['diff'])} to {n(x['n'])} in the file.")
+    drp = f.get("drp")
+    if drp and "prev_total" in drp and (drp["total"] or drp["prev_total"]):
+        out.append(f"**Deferred resignations:** {n(drp['total'])} in the file, {_move(drp['total'], drp['prev_total'], pm)}.")
+    rif = f["rif"]
+    if "prev_total" in rif and (rif["total"] or rif["prev_total"]):
+        out.append(f"**Reductions in force:** {n(rif['total'])} in the file, {_move(rif['total'], rif['prev_total'], pm)}.")
     emp = f.get("employment")
-    if emp:
-        b = f"**Headcount:** the {data.month_name(f['month'])} employment snapshot lists {n(emp['total'])} employees"
-        if "diff" in emp:
-            d = emp["diff"]
-            b += (f", {n(abs(d))} {'fewer' if d < 0 else 'more'} than {pm}'s first snapshot ({n(emp['prev_total'])})"
-                  if d else f", the same as {pm}'s first snapshot")
-        out.append(b + ".")
+    if emp and "prev_total" in emp:
+        out.append(f"**Headcount:** {n(emp['total'])} employees, {_move(emp['total'], emp['prev_total'], pm)}.")
     return out
 
 
@@ -172,7 +182,11 @@ def body(f: dict, paths: dict, issue: dict | None, opening: dict | None = None) 
     """opening: {"lead", "bullets"} written by the model and already checked, or None for the code-only email."""
     top = opening["lead"] if opening else lead(f)
     items = opening["bullets"] if opening else bullets(f)
-    out = [top, ""] + [f"- {b}" for b in items] + ["", f"*{caveat(f)}*", "", files_line(f, paths, issue), ""]
+    out = [top, ""] + [f"- {b}" for b in items] + [""]
+    ch = changes(f)
+    if ch:
+        out += [f"**Since {data.month_name(f['prev_month'])}** (computed in code):", ""] + [f"- {c}" for c in ch] + [""]
+    out += [f"*{caveat(f)}*", "", files_line(f, paths, issue), ""]
     if opening:
         out += [f"*{CLAUDE_NOTE}*", ""]
     out.append(f"*{footer()}*")

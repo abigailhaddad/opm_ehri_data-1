@@ -6,4 +6,6 @@ Late reporting: a month's file includes actions that took effect in earlier mont
 
 Repeated rows: the files have no person identifier. When an unusual share (2% or more) of a file's rows are identical in every column to rows in the previous month's file, the email says so, since some may be one action listed twice; in most months fewer than 0.5% are.
 
+Under the opening, a "Since <previous month>" list is written entirely by code: hires and departures that took effect in each month, the agencies whose file counts rose most, deferred resignations, reductions in force and headcount, each with its change from the previous month's first file.
+
 The opening and bullets are written by Claude, an AI model, from the figures above, and checked in code before use: every number must be one the code computed, every capitalized name must appear in the figures, there can be no comparison with earlier years and no claim that a count is complete or final. If the text fails the checks twice, the email goes out with the code-written version instead. Code: github.com/abigailhaddad/opm_ehri_data-1 (opm_digest/).

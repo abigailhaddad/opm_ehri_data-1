@@ -101,27 +101,28 @@ def test_body_has_caveat_files_and_footer():
     paths = {"accessions": "accessions/accessions_202609_v1.parquet",
              "separations": "separations/separations_202609_v1.parquet", "employment": None}
     b = render.body(f, paths, {"number": 100, "url": "https://github.com/Impact-Map/opm_ehri_data/issues/100"})
-    assert b.startswith("OPM's September 2026 files list 9 people joining federal agencies and 10 leaving. Of those, 7 hires")
+    assert b.startswith("OPM's September 2026 data is out: 7 hires took effect in September.")
+    assert "**Since August** (computed in code):" in b
+    assert "- **Hires:** 7 took effect in September, up 3 from August." in b
     assert "These are first-report numbers (version 1 of OPM's September files)." in b
     assert "Comparisons are with August's first file (v1)" in b
     assert "[release note (issue #100)](https://github.com/Impact-Map/opm_ehri_data/issues/100)" in b
     assert b.rstrip().endswith("*How this is made, and past editions: https://data-stories.abigailhaddad.com/opm/#how*")
     assert "All 2 of those rows also appear, identical in every column, in August's file." in b
-    assert "12 fewer than August's first snapshot (112)" in b
+    assert "- **Headcount:** 100 employees, down 12 from August." in b
     assert "Written" not in b and "Claude" not in b       # code-only version
-    assert render.subject(f) == "OPM's September 2026 files: 9 joining, 10 leaving"
+    assert render.subject(f) == "OPM's September 2026 workforce data is out"
     f["file_versions"] = [3]
     assert "version 3 of OPM's September files, a re-issue, not the first report" in render.caveat(f)
 
 
 def ok_opening():
     return opening.Opening(
-        lead="OPM's September 2026 files list 9 people joining federal agencies and 10 leaving; 7 of the hires took "
-             "effect in September.",
-        bullets=["**How people left:** 5 quits, 3 voluntary retirements and 2 reductions in force.",
+        lead="Quits led departures in OPM's September 2026 data, with 7 hires taking effect in September.",
+        bullets=["**How people left:** quits came first (5), ahead of voluntary retirements.",
                  "**Agencies:** the Department of Veterans Affairs had the most hires (5).",
                  "**Deferred resignations:** 3 departures, all at the Department of Interior, up 3 from August's file.",
-                 "**Headcount:** the September snapshot lists 100 employees, down from 112 in August's first snapshot."])
+                 "**Headcount:** the September snapshot lists 100 employees, down from 112 in August."])
 
 
 def test_a_good_opening_passes():
@@ -252,8 +253,8 @@ def test_real_attempt_false_positives_are_gone():
     p = opening.problems(op, f)
     # "It lists 22,163 hires ... in all" names the file; "...the Department of Defense." ends a sentence
     assert not any("file total described" in x or "agency name not in" in x or "'Compared'" in x for x in p), p
-    # what is left is real: too many numbers in a bullet
-    assert p and all("figures; use at most" in x or "too long" in x for x in p), p
+    # what is left is the style the user asked for after these were written: fewer numbers, shorter, no file jargon
+    assert p and all(any(k in x for k in ("figures; use at most", "too long", "bullets; write", "jargon")) for x in p), p
 
 
 def test_real_text_with_a_wrong_agency_or_month_claim_is_caught():
@@ -267,8 +268,9 @@ def test_real_text_with_a_wrong_agency_or_month_claim_is_caught():
     assert any("Department of Energy" in x for x in p)
     assert any("file total described" in x for x in p)
     assert any("wrong direction" in x for x in p)
-    good = opening.Opening(lead=lead, bullets=["**Hiring up:** Department of Treasury hires rose to 1,229 from 708 in "
-                                               "August's first file.", "**Agencies:** most departures at the "
+    good = opening.Opening(lead="Deferred resignations reached 1,133, most at the Department of Interior.",
+                           bullets=["**Hiring up:** Department of Treasury hires rose to 1,229 from 708 in "
+                                               "August.", "**Agencies:** most departures at the "
                                                "Department of Veterans Affairs (3,335).",
                                                "**Departures up:** the Department of Interior lists 1,808, up 1,075."])
     assert opening.problems(good, f) == []
