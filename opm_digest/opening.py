@@ -49,12 +49,13 @@ UP = re.compile(r"\b(rose|rising|risen|increase[sd]?|up|more|higher|grew|gain(?:
 DOWN = re.compile(r"\b(fell|falling|fallen|decrease[sd]?|down|fewer|lower|dropp?(?:ed)?|declin(?:e|ed)|shr[aiu]nk|"
                   r"less|lost)\b", re.I)
 ORG = re.compile(r"\b((?:Department|Bureau|Office|Administration|Agency|Service|Commission|Corporation|Board|"
-                 r"Institutes?|Centers?)\s+(?:of|for)\s+(?:the\s+)?[A-Z][\w'’.-]*(?:\s+(?:and|of|the|for|[A-Z][\w'’.-]*))*)")
+                 r"Institutes?|Centers?)\s+(?:of|for)\s+(?:the\s+)?(?:U\.S\.\s+)?[A-Z][\w'’-]*(?:\s+(?:and|of|the|for|[A-Z][\w'’-]*))*)")
 SENTENCE_START_OK = {"a", "an", "the", "of", "in", "at", "by", "on", "most", "first", "another", "all", "and", "but",
                      "both", "among", "across", "each", "over", "overall", "some", "several", "only", "this", "that",
                      "these", "those", "there", "it", "its", "their", "they", "for", "with", "from", "as", "under",
                      "including", "separately", "meanwhile", "also", "nearly", "about", "roughly", "just", "two",
-                     "three", "four", "five", "fewer", "more"}
+                     "three", "four", "five", "fewer", "more", "compared", "against", "hires", "departures", "together",
+                     "while", "after", "before", "since", "still", "within", "outside", "beyond", "elsewhere"}
 
 
 # ── facts for the model ───────────────────────────────────────────────────
@@ -117,11 +118,13 @@ researchers and federal workers who quote these numbers. Below your text the ema
 reporting and links to the files.
 
 Write:
-- lead: one or two plain sentences saying what the month's files show that matters most.
-- bullets: three to six bullets, each one concrete finding with its numbers. Start each with a short bold label
-  and a colon, like "**How people left:** ...". Cover how people left (types, deferred resignations), which
-  agencies hired and lost the most, the biggest change from the previous month's first file, reductions in force,
-  tech jobs and anything unusual (a series hired for the first time in many months, repeated rows).
+- lead: one plain sentence (two at most, 45 words) on the single most striking thing in this month's files,
+  then the file totals.
+- bullets: three to six bullets, each ONE concrete finding in at most 35 words and at most 4 numbers. Start each
+  with a short bold label and a colon, like "**Deferred resignations:** ...". Pick what a reporter would quote:
+  how people left, which agencies hired and lost the most, the biggest change from the previous month's first
+  file, reductions in force, tech jobs, a series hired for the first time in many months. Leave out the small
+  stuff; the files are linked below for anyone who wants every count.
 
 Rules:
 - Use only numbers in the input, written the same way (commas). No percentages. Don't add or subtract numbers
@@ -131,6 +134,8 @@ Rules:
   effect in that month.
 - Compare only with the previous month's first file. Never compare with a year earlier; never call a count
   final, complete, a record, the highest or lowest.
+- Rows identical to rows in the previous file: say "identical to rows in August's file" (or the month in the
+  input); never call them duplicates, errors or the same people.
 - Name agencies exactly as the input does. Don't explain causes (no policies, programs or reasons the input
   doesn't state).
 - Plain words. No adjectives of judgment (significant, major, sharp, notable), no advice to the reader, no
@@ -147,6 +152,14 @@ def _call(ftext: str, redo: dict | None = None, why: list[str] | None = None) ->
 
 
 # ── checks ────────────────────────────────────────────────────────────────
+
+def count_figures(t: str) -> int:
+    """Counts in a text, not counting series codes "(2210)" or the year in "September 2025"."""
+    t = re.sub(r"\(\d{4}\)", " ", t)
+    t = re.sub(r"\b((?:January|February|March|April|May|June|July|August|September|October|November|December)),?\s+\d{4}\b",
+               r"\1", t)
+    return len(re.findall(r"\d[\d,]*(?:\.\d+)?", t))
+
 
 def _sentences(t: str) -> list[str]:
     masked = re.sub(r"\b(U\.S|D\.C|No|Dept)\.", lambda m: m.group(0).replace(".", "\x00"), t)
@@ -174,6 +187,7 @@ def _pairs(f: dict) -> set[tuple[int, int]]:
     return out
 
 
+MAX_NUMBERS = 5     # per bullet: walls of counts are what the user found boring
 DIFF_KEYS = ("diff", "change", "change_in_file_total", "change_in_took_effect_in_own_month")
 
 
@@ -224,11 +238,11 @@ def problems(op: Opening, f: dict) -> list[str]:
         out.append("empty lead")
     if not 3 <= len(bullets) <= 6:
         out.append(f"{len(bullets)} bullets; write 3 to 6")
-    if len(_sentences(lead)) > 2 or len(lead.split()) > 60:
-        out.append("lead too long (at most 2 sentences, 60 words)")
+    if len(_sentences(lead)) > 2 or len(lead.split()) > 45:
+        out.append("lead too long (at most 2 sentences, 45 words)")
     for b in bullets:
-        if len(b.split()) > 55:
-            out.append(f"bullet too long (over 55 words): {b[:60]!r}")
+        if len(b.split()) > 40:
+            out.append(f"bullet too long (over 40 words): {b[:60]!r}")
         if not re.match(r"^\*\*[^*]{2,40}:\*\* \S", b):
             out.append(f"bullet must start with a bold label and colon: {b[:40]!r}")
     file_totals = {f[k]["total"] for k in ("accessions", "separations")}
@@ -258,7 +272,7 @@ def problems(op: Opening, f: dict) -> list[str]:
                 out.append(f"'from {m.group(1)} to {m.group(2)}' is not a before/after pair the code computed")
         for s in _sentences(body):
             nums = {int(x) for x in llm.numbers(s) if "." not in x}
-            if nums & file_totals and re.search(rf"\bin {month}\b", s) and not re.search(r"\bfiles?\b", s):
+            if nums & file_totals and re.search(rf"\bin {month}\b", s) and not re.search(r"\b(?:files?|lists?|listed)\b", s):
                 out.append(f"file total described as {month}'s own: {s[:80]!r}")
             for d in nums & set(diffs):
                 if d in plain:      # the same number is also a count: can't tell which one the sentence means
@@ -275,10 +289,13 @@ def problems(op: Opening, f: dict) -> list[str]:
                 if i == 0 and w2.lower() in SENTENCE_START_OK | {x.lower() for x in fwords}:
                     continue
                 out.append(f"name or word not in the figures: {w2!r}")
-        for m in ORG.finditer(body):
-            ph = re.sub(r"(?:\s+(?:and|of|the|for))+$", "", m.group(1))
-            if llm.norm(ph) not in fnorm:
-                out.append(f"agency name not in the figures: {ph!r}")
+        for s in _sentences(body):
+            for m in ORG.finditer(s):
+                ph = re.sub(r"(?:\s+(?:and|of|the|for))+$", "", m.group(1))
+                if llm.norm(ph) not in fnorm:
+                    out.append(f"agency name not in the figures: {ph!r}")
+        if t is not lead and (k := count_figures(body)) > MAX_NUMBERS:
+            out.append(f"bullet has {k} figures; use at most {MAX_NUMBERS}: {t[:50]!r}")
     return sorted(set(out), key=out.index)
 
 

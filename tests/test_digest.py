@@ -230,3 +230,41 @@ def test_explicit_old_month_send_refused_when_stale(monkeypatch, tmp_path):
     with pytest.raises(SystemExit) as e:
         run.main(["--month", "202609", "--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")])
     assert e.value.code == 2
+
+
+# ── regressions from the first real run (2026-11-28, September 2026 example) ──
+
+FIX = ROOT / "tests" / "fixtures"
+
+
+def real():
+    import json
+    f = json.loads((FIX / "opm_202609_facts.json").read_text())
+    return f, json.loads((FIX / "opm_202609_attempts.json").read_text())
+
+
+def test_real_attempt_false_positives_are_gone():
+    f, attempts = real()
+    op = opening.Opening(lead=attempts[1]["lead"], bullets=attempts[1]["bullets"])
+    p = opening.problems(op, f)
+    # "It lists 22,163 hires ... in all" names the file; "...the Department of Defense." ends a sentence
+    assert not any("file total described" in x or "agency name not in" in x or "'Compared'" in x for x in p), p
+    # what is left is real: too many numbers in a bullet
+    assert p and all("figures; use at most" in x or "too long" in x for x in p), p
+
+
+def test_real_text_with_a_wrong_agency_or_month_claim_is_caught():
+    f, attempts = real()
+    lead = attempts[1]["lead"]
+    bad = opening.Opening(lead=lead.replace("Department of Interior", "Department of Energy"),
+                          bullets=["**Hires:** 22,163 people were hired in September.",
+                                   "**Agencies:** most departures at the Department of Veterans Affairs (3,335).",
+                                   "**Headcount:** up 7,811 from August's first snapshot."])
+    p = opening.problems(bad, f)
+    assert any("Department of Energy" in x for x in p)
+    assert any("file total described" in x for x in p)
+    assert any("wrong direction" in x for x in p)
+
+
+def test_count_figures_skips_series_codes_and_years():
+    assert opening.count_figures("IT management (2210): 730 hires; effective September 2025 to November 2025") == 1

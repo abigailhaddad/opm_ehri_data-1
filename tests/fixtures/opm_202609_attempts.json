@@ -1,0 +1,34 @@
+[
+ {
+  "lead": "The September file lists 1,133 deferred resignations, up 1,096 from 37 in August's first file, most of them at the Department of Interior. In all, the September file lists 22,163 hires and 14,350 departures, with 18,414 hires and 11,397 departures taking effect in September.",
+  "bullets": [
+   "**How people left:** The September file lists 5,784 quits, 3,740 voluntary retirements, 1,864 terminations (expired appointment or other), 1,092 transfers to another agency, 1,021 other separations, 497 early-out retirements, 259 other retirements, 76 reductions in force and 17 mass transfers out.",
+   "**Deferred resignations:** The file lists 1,133 deferred resignations, 1,098 of them in September, against 37 in August's first file. The Department of Interior accounts for 829 and the Department of Defense for 138.",
+   "**Agencies:** The Department of Veterans Affairs lists the most hires (4,981) and the most departures (3,335). Compared with August's first file, departures at the Department of Interior rose by 1,075 to 1,808, and at the Department of Defense by 353 to 514. Hires at the Department of Health and Human Services rose by 527 to 1,019, and at the Department of Treasury by 521 to 1,229.",
+   "**Reductions in force:** The file lists 76, against 74 in August's first file. The largest group, 43 at the Department of State with effective dates in September 2025, October 2025 and November 2025, repeats 43 rows from August's file.",
+   "**Tech jobs:** IT management (2210) shows 730 hires and 391 departures, against 691 and 291 in August's first file. Computer science (1550) shows 118 hires and 35 departures, against 170 and 17. Data science (1560) shows 46 hires and 6 departures, against 40 and 6.",
+   "**Unusual entries:** The Railroad Retirement Board hired 1 Railroad Retirement Claims Examining (0993) employee and the Securities and Exchange Commission hired 1 Securities Compliance Examining (1831) employee, the first hires in each series in the 24 months checked since September 2024. Separately, 721 hire rows and 460 departure rows in September's file are identical to rows in August's."
+  ],
+  "problems": [
+   "bullet too long (over 55 words): '**Agencies:** The Department of Veterans Affairs lists the m'",
+   "bullet too long (over 55 words): '**Unusual entries:** The Railroad Retirement Board hired 1 R'",
+   "agency name not in the figures: 'Department of Interior. In'",
+   "name or word not in the figures: 'Compared'"
+  ]
+ },
+ {
+  "lead": "The September file lists 1,133 deferred resignations (829 at the Department of Interior), up 1,096 from 37 in August's first file. It lists 22,163 hires and 14,350 departures in all, with 18,414 hires and 11,397 departures taking effect in September.",
+  "bullets": [
+   "**How people left:** The September file lists 5,784 quits, 3,740 voluntary retirements, 1,864 terminations, 1,092 transfers to another agency and 497 early-out retirements. It lists 1,133 deferred resignations, 1,098 of them in September, against 37 in August's first file; 829 are at the Department of Interior and 138 at the Department of Defense.",
+   "**Most hires and departures:** The Department of Veterans Affairs lists the most hires (4,981) and departures (3,335), followed for hires by the Department of Homeland Security (2,365) and the Department of Defense (2,183), and for departures by the Department of Interior (1,808) and the Department of Homeland Security (1,660).",
+   "**Biggest changes from August's first file:** The September file shows departures up 1,075 at the Department of Interior, to 1,808, and up 353 at the Department of Defense, to 514, and hires up 527 at the Department of Health and Human Services, to 1,019, and up 521 at the Department of Treasury, to 1,229.",
+   "**Reductions in force:** The file lists 76, against 74 in August's first file. The largest group, 43 at the Department of State with effective dates in September 2025, October 2025 and November 2025, repeats 43 rows from August's file.",
+   "**Tech jobs:** IT management (2210) shows 730 hires and 391 departures, against 691 and 291 in August's first file. Computer science (1550) shows 118 hires and 35 departures, against 170 and 17. Data science (1560) shows 46 hires and 6 departures, against 40 and 6.",
+   "**Unusual entries:** The Railroad Retirement Board and the Securities and Exchange Commission each hired 1 person in a series with no hires in the 24 months checked since September 2024: Railroad Retirement Claims Examining (0993) and Securities Compliance Examining (1831). 721 hire rows and 460 departure rows match rows in August's file."
+  ],
+  "problems": [
+   "file total described as September's own: 'It lists 22,163 hires and 14,350 departures in all, with 18,414 hires and 11,397'",
+   "agency name not in the figures: 'Department of Defense.'"
+  ]
+ }
+]
