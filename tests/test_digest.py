@@ -360,3 +360,38 @@ def test_repeated_rows_are_left_out_of_counts_and_comparisons_on_both_sides():
     # Without the month before, last month's own repeats can't be found: nothing is left out on either side.
     g = facts.compute("202609", acc, sep, "202608", pacc, psep, None, None, {})
     assert not g["repeats_excluded"] and g["rif"]["total"] == 3 and g["rif"]["prev_total"] == 2
+
+
+# ── README: short enough not to go out of date (no numbers, model ids or dollar amounts; links the data and site) ──
+import re
+
+README = Path(__file__).resolve().parents[1] / "README.md"
+MUST_LINK = ["https://huggingface.co/datasets/impactproject/opm-ehri-data", "https://data-stories.abigailhaddad.com/opm/"]
+
+
+def _prose(md: str) -> str:
+    md = re.sub(r"```.*?```", " ", md, flags=re.S)               # code blocks
+    md = re.sub(r"^(?: {4}|\t).*$", " ", md, flags=re.M)         # indented code
+    md = re.sub(r"`[^`]*`", " ", md)                             # inline code
+    md = re.sub(r"\]\([^)]*\)", "]", md)                         # link targets
+    return "\n".join(ln for ln in md.splitlines() if not re.match(r"\s*(?:MIT|Copyright)\b", ln))
+
+
+def test_readme_hard_codes_nothing_that_drifts():
+    md = README.read_text(encoding="utf-8")
+    assert "claude-" not in md.lower()
+    prose = _prose(md)
+    assert not re.search(r"\$\s?\d", prose)
+    assert not re.search(r"\d", prose), [ln for ln in prose.splitlines() if re.search(r"\d", ln)]
+
+
+def test_readme_links_the_data_and_the_website():
+    md = README.read_text(encoding="utf-8")
+    for url in MUST_LINK:
+        assert f"]({url}" in md, url
+
+
+def test_readme_relative_links_point_at_files_that_exist():
+    md = README.read_text(encoding="utf-8")
+    for target in re.findall(r"\]\((?!https?://|#)([^)#]+)", md):
+        assert (README.parent / target).exists(), target

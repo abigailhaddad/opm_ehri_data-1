@@ -1,100 +1,23 @@
-# EHRI Federal Workforce Data
+# EHRI Federal Workforce Data (fork with the OPM data releases email)
 
-Public dataset of OPM/EHRI federal workforce data: accessions (new hires), separations (departures), and employment (point-in-time snapshots). Updated daily by an automated pipeline.
+This is a fork of [Impact-Map/opm_ehri_data](https://github.com/Impact-Map/opm_ehri_data), whose pipeline copies OPM's EHRI workforce files (accessions, separations and employment) to Hugging Face. The fork adds the "OPM data releases" email of the Federal Data Stories newsletter, in [`opm_digest/`](opm_digest/). The data pipeline and dataset are Impact-Map's.
 
-OPM also has premade visualizations on [data.opm.gov](https://data.opm.gov) that cover common questions about the federal workforce — workforce size, demographics, separations, etc. If one of those answers your question, use that.
+## Links
 
-## Using the Data
+- Data: [impactproject/opm-ehri-data on Hugging Face](https://huggingface.co/datasets/impactproject/opm-ehri-data), with the [release log](https://github.com/Impact-Map/opm_ehri_data/issues?q=is%3Aissue+%22EHRI+Data+Update%22+in%3Atitle) and a [demo notebook](https://colab.research.google.com/github/Impact-Map/opm_ehri_data/blob/main/demo.ipynb)
+- Website, archive and sign-up: [OPM data releases on Federal Data Stories](https://data-stories.abigailhaddad.com/opm/), with "How this is made" on the same page (written from [`methods/opm.md`](methods/opm.md))
+- OPM's own charts: [data.opm.gov](https://data.opm.gov)
 
-The data is **public and free to use** — no account or token needed.
+## How it works
 
-All data lives in one HuggingFace dataset: **[impactproject/opm-ehri-data](https://huggingface.co/datasets/impactproject/opm-ehri-data)**
+- [`.github/workflows/daily_check.yml`](.github/workflows/daily_check.yml) runs [`run_daily.py`](run_daily.py) and [`opm_pipeline/`](opm_pipeline/): Impact-Map's pipeline, which finds new OPM files, converts them to parquet and uploads them (see [`HANDOFF.md`](HANDOFF.md))
+- [`.github/workflows/opm_digest.yml`](.github/workflows/opm_digest.yml) runs [`opm_digest/`](opm_digest/): the email, written entirely by code, for a newly released month; it says when it saves a draft or sends
+- [`facts.py`](opm_digest/facts.py): every number in the email; [`render.py`](opm_digest/render.py): what the email shows
 
-Files are versioned and organized in folders, e.g. `accessions/accessions_202511_v3.parquet`.
-
-- **Accessions** (new hires): all available months since 2015
-- **Separations** (departures): all available months since 2015
-- **Employment** (workforce snapshots): all available months since 2022
-
-### Interactive notebook
-
-**[→ Open the demo notebook in Colab](https://colab.research.google.com/github/Impact-Map/opm_ehri_data/blob/main/demo.ipynb)** — loads available months automatically, no setup needed.
-
-### Query directly with DuckDB
-
-```python
-import duckdb
-
-url = "https://huggingface.co/datasets/impactproject/opm-ehri-data/resolve/main/accessions/accessions_202601_v1.parquet"
-df = duckdb.execute(f"SELECT * FROM read_parquet('{url}')").df()
-```
-
-### Download with Python
-
-```python
-from huggingface_hub import hf_hub_download
-
-path = hf_hub_download("impactproject/opm-ehri-data", "accessions/accessions_202601_v1.parquet", repo_type="dataset")
-```
-
----
-
-## About the Pipeline
-
-Everything below is for people maintaining or developing the pipeline itself. You don't need any of this to use the data.
-
-### How It Works
-
-1. A daily GitHub Action runs `run_daily.py`
-2. Playwright opens the OPM site (a Blazor app with no direct download URLs) and reads what files are available
-3. Compares against `metadata/file_manifest.json` to detect new or updated files
-4. Downloads changed files, converts CSV to parquet, uploads to HuggingFace
-5. Creates a GitHub Issue with a summary: row count changes, schema changes, and per-column value diffs
-
-### Developer Setup
-
-**Requirements:**
-- Python 3.9+
-- A [HuggingFace token](https://huggingface.co/settings/tokens) with write access to the `impactproject` org
-- For GitHub Actions: add `HF_TOKEN` as a repository secret
-
-```bash
-pip install -r requirements.txt
-playwright install chromium
-
-export HF_TOKEN=your_token_here
-python run_daily.py                    # Daily check
-python run_daily.py --rebuild-manifest # Rebuild manifest from HF
-python run_daily.py --test             # Test mode (Jan 2026 only, no manifest save)
-```
-
-### Repo Structure
+## Running locally
 
 ```
-run_daily.py                  # Daily pipeline entry point
-opm_pipeline/                 # Core package
-  config.py                   #   Constants, paths, env vars
-  scraper.py                  #   Playwright automation for OPM site
-  converter.py                #   CSV-to-parquet conversion
-  uploader.py                 #   HuggingFace upload/download
-  manifest.py                 #   Change detection via file manifest
-  differ.py                   #   Compare old vs new parquet files
-  reporter.py                 #   Generate markdown reports, create GitHub Issues
-metadata/
-  file_manifest.json          # Tracks what's on OPM (committed to repo)
-.github/workflows/
-  daily_check.yml             # Runs daily at 10 AM ET
-demo.ipynb                    # Colab-compatible demo notebook
+pip install -r requirements-digest.txt
+python -m opm_digest.run --month YYYYMM --mode dry-run --out out
+python -m pytest -q tests/test_digest.py
 ```
-
-### Technical Details
-
-- OPM files are **pipe-delimited** (`|`), not comma-separated
-- All columns read as strings (`dtype=str`) to avoid mixed-type issues
-- Parquet uses zstd compression (~96% size reduction)
-- Pipeline has resume logic: checks HuggingFace before downloading, skips existing files
-- Employment files are ~780 MB CSV / ~30 MB parquet — fits in GitHub Actions memory
-
-### Operations
-
-See [HANDOFF.md](HANDOFF.md) for the operator guide: credentials, troubleshooting, email notifications.
