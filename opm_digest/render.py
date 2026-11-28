@@ -151,7 +151,7 @@ def bullets(f: dict) -> list[str]:
         if drp.get("repeated"):
             b += f", not counting {n(drp['repeated'])} {'row' if drp['repeated'] == 1 else 'rows'} that repeat {pm}'s file"
         if drp["total"] and drp["top"]:
-            b += f"; most at {the(drp['top'][0]['agency'])} ({n(drp['top'][0]['n'])})"
+            b += f"; the most at {the(drp['top'][0]['agency'])} ({n(drp['top'][0]['n'])})"   # largest, not a majority
         out.append(b + ".")
     rif = f["rif"]
     if rif["total"] or rif.get("prev_total") or rif.get("repeated"):
@@ -171,9 +171,9 @@ def bullets(f: dict) -> list[str]:
                 b += (f" The largest group, {n(top['n'])} at {the(top['agency'])}, were already in {pm}'s file, "
                       "so they aren't new this month.")
             elif rep:
-                b += f" Most were at {the(top['agency'])} ({n(top['n'])}); {n(rep)} of those were already in {pm}'s file."
+                b += f" The largest group was at {the(top['agency'])} ({n(top['n'])}); {n(rep)} of those were already in {pm}'s file."
             else:
-                b += f" Most were at {the(top['agency'])} ({n(top['n'])})."
+                b += f" The largest group was at {the(top['agency'])} ({n(top['n'])})."
         out.append(b)
     emp = f.get("employment")
     if emp:
