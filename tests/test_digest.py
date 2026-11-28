@@ -101,14 +101,15 @@ def test_body_has_caveat_files_and_footer():
     paths = {"accessions": "accessions/accessions_202609_v1.parquet",
              "separations": "separations/separations_202609_v1.parquet", "employment": None}
     b = render.body(f, paths, {"number": 100, "url": "https://github.com/Impact-Map/opm_ehri_data/issues/100"})
-    assert b.startswith("OPM's September 2026 data is out: 7 hires took effect in September.")
-    assert "**Since August** (computed in code):" in b
+    assert b.startswith("OPM's September 2026 data is out, with no large changes from August.")
     assert "- **Hires:** 7 took effect in September, up 3 from August." in b
+    assert "1 departure (+1)" in b
+    assert "Most hires" not in b and "How people left" not in b     # standing facts only when they change
     assert "These are first-report numbers (version 1 of OPM's September files)." in b
     assert "Comparisons are with August's first file (v1)" in b
     assert "[release note (issue #100)](https://github.com/Impact-Map/opm_ehri_data/issues/100)" in b
     assert b.rstrip().endswith("*How this is made, and past editions: https://data-stories.abigailhaddad.com/opm/#how*")
-    assert "All 2 of those rows also appear, identical in every column, in August's file." in b
+    assert "all also listed in August's file" in b
     assert "- **Headcount:** 100 employees, down 12 from August." in b
     assert "Written" not in b and "Claude" not in b       # code-only version
     assert render.subject(f) == "OPM's September 2026 workforce data is out"
@@ -278,3 +279,15 @@ def test_real_text_with_a_wrong_agency_or_month_claim_is_caught():
 
 def test_count_figures_skips_series_codes_and_years():
     assert opening.count_figures("IT management (2210): 730 hires; effective September 2025 to November 2025") == 1
+
+
+def test_lead_is_the_biggest_real_change_and_standing_facts_show_only_when_changed():
+    import json
+    f = json.loads((FIX / "opm_202609_facts.json").read_text())
+    assert render.lead(f) == ("The biggest change in OPM's September 2026 data: deferred resignations, 1,133, up from 37 "
+                              "in August.")
+    f["agencies"]["prev_most_accessions"] = [{"agency": "Department of Defense", "agency_code": "DD", "n": 1}]
+    f["prev_top_separation_type"] = "voluntary retirement"
+    b = render.bullets(f)
+    assert any(x.startswith("**Most hires:** the Department of Veterans Affairs") and "Department of Defense" in x for x in b)
+    assert any(x.startswith("**How people left:** quits were the most common way out") for x in b)

@@ -7,7 +7,7 @@ With no --month this is the scheduled job: it does nothing unless the newest mon
 both an accessions and a separations file) is newer than every month in posts/opm/ and reached the mirror in the
 past MAX_AGE_DAYS days. mode=send is refused for anything else: an --example, a --month that isn't that release, or
 an old release. --mode dry-run writes out/ only; draft saves a checked Buttondown draft; send sends to the topic's
-subscribers. The written lead needs ANTHROPIC_API_KEY; without it (or with --no-llm) the code-written lead is used.
+subscribers. The written lead needs ANTHROPIC_API_KEY; it is off unless --llm is passed; the code-written email is the default.
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def build(month: str, files: dict, cache: Path, use_llm: bool) -> dict:
     f = facts.compute(month, acc, sep, prev, pacc, psep, emp, pemp, history)
     f["file_versions"] = sorted({int(data.FILE_RE.match(paths[k]).group(3)) for k in ("accessions", "separations")})
     issue = data.release_issue(month, os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
-    op = opening.write(f) if use_llm else {"status": "skipped", "problems": ["--no-llm"], "attempts": []}
+    op = opening.write(f) if use_llm else {"status": "skipped", "problems": ["off (pass --llm)"], "attempts": []}
     kept = op if op["status"] == "kept" else None
     body = render.body(f, paths, issue, kept)
     return {"facts": f, "paths": paths, "prev_paths": prev_paths, "issue": issue, "opening": op,
@@ -73,7 +73,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=Path("out"))
     ap.add_argument("--cache", type=Path, default=Path("data/hf"))
     ap.add_argument("--root", type=Path, default=Path("."), help="repo root holding posts/")
-    ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--llm", action="store_true", help="add the Claude-written opening (off: the code-written email reads better)")
     ap.add_argument("--preview-to", action="append", default=[])
     ap.add_argument("--example", action="store_true",
                     help="label the draft as an example (subject and edition), so it never counts as the real one")
@@ -103,7 +103,7 @@ def main(argv=None) -> int:
         ap.error(f"refusing to send {month}: only the newest release ({newest}), unsent and under "
                  f"{MAX_AGE_DAYS} days old, is ever sent")
 
-    e = build(month, files, a.cache, use_llm=not a.no_llm)
+    e = build(month, files, a.cache, use_llm=a.llm)
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{month}_facts.json").write_text(json.dumps(e["facts"], indent=1, default=str))
     (a.out / f"{month}_opening.json").write_text(json.dumps(e["opening"], indent=1, default=str))

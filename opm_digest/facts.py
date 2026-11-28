@@ -163,6 +163,10 @@ def compute(month: str, acc: pd.DataFrame, sep: pd.DataFrame, prev_month: str,
     if comparable:
         f["agencies"]["accessions_up"] = _changes(ha, by_agency(prev_acc), names)
         f["agencies"]["separations_up"] = _changes(hs, by_agency(prev_sep), names)
+        f["agencies"]["prev_most_accessions"] = _top(by_agency(prev_acc), names, 1)
+        f["agencies"]["prev_most_separations"] = _top(by_agency(prev_sep), names, 1)
+        pc = prev_sep["separation_category"].value_counts()
+        f["prev_top_separation_type"] = SEPARATION_LABELS.get(pc.index[0], label(pc.index[0]).lower()) if len(pc) else None
         f["repeats"] = {"accessions": int(repeated_rows(acc, prev_acc).sum()),
                         "separations": int(repeated_rows(sep, prev_sep).sum())}
 
