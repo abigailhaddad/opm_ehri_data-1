@@ -142,6 +142,8 @@ def test_a_good_opening_passes():
     ("**Agencies:** you should watch the Department of Veterans Affairs (5).", "advice"),
     ("**Agencies:** Pentagon hiring held at 5.", "not in the figures: 'Pentagon'"),
     ("Agencies: 5 hires at the Department of Veterans Affairs.", "bold label"),
+    ("**Pentagon hiring:** 5 hires at the Department of Veterans Affairs.", "name in a label not in the figures"),
+    ("**Hiring at Energy:** 5 hires at the Department of Veterans Affairs.", "name in a label not in the figures"),
     ("**Agencies:** 5 hires at the Department of Veterans Affairs, as the facts show.", "prose about the input"),
 ])
 def test_opening_checks_catch(bad, expect):

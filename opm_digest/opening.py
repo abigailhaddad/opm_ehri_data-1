@@ -58,6 +58,12 @@ SENTENCE_START_OK = {"a", "an", "the", "of", "in", "at", "by", "on", "most", "fi
                      "while", "after", "before", "since", "still", "within", "outside", "beyond", "elsewhere"}
 
 
+LABEL_WORDS = {"hiring", "unusual", "largest", "fewer", "departures", "hires", "quits", "retirements", "deferred",
+               "reductions", "tech", "headcount", "biggest", "agencies", "how", "rare", "repeated", "net", "losses",
+               "gains", "transfers", "top", "leaving", "joining", "where", "who", "what", "smaller", "bigger",
+               "growth", "drop", "rise", "staffing", "workforce", "occupations", "jobs", "late"}
+
+
 # ── facts for the model ───────────────────────────────────────────────────
 
 def model_facts(f: dict) -> dict:
@@ -250,6 +256,19 @@ def problems(op: Opening, f: dict) -> list[str]:
     diffs = _signed_diffs(mf)
     plain = _plain_numbers(mf)
     pairs = _pairs(f)
+    for b in bullets:          # the bold label is checked like the text: names in the figures, no numbers
+        lab = re.match(r"^\*\*([^*]+):\*\*", b)
+        if lab:
+            if llm.numbers(lab.group(1)):
+                out.append(f"number in a label: {lab.group(1)!r}")
+            for w in re.findall(r"[A-Za-z][A-Za-z'’.]*", lab.group(1))[1:]:
+                w2 = re.sub(r"['’]s$", "", w)
+                if w2[0].isupper() and w2 not in fwords and w2 not in ALLOWED_CAPS:
+                    out.append(f"name in a label not in the figures: {w2!r}")
+            first_word = re.findall(r"[A-Za-z][A-Za-z'’.]*", lab.group(1))[:1]
+            if first_word and first_word[0][0].isupper() and first_word[0] not in fwords | ALLOWED_CAPS \
+                    and first_word[0].lower() not in {x.lower() for x in fwords} | SENTENCE_START_OK | LABEL_WORDS:
+                out.append(f"name in a label not in the figures: {first_word[0]!r}")
     for t in [lead] + bullets:
         body = re.sub(r"^\*\*[^*]+:\*\*\s*", "", t)
         if "!" in body:
