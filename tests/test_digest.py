@@ -191,6 +191,33 @@ def test_methods_file_is_current():
     assert (ROOT / "methods" / "opm.md").read_text(encoding="utf-8") == methods.text()
 
 
+def _rule_literals() -> set[str]:
+    """Quoted strings and regex alternatives in the rules files; a methods page links to them instead."""
+    import re as _re
+    out = set()
+    for f in ["facts.py", "render.py", "run.py", "data.py", "opening.py"]:
+        for m in _re.findall(r'r?"([^"\n]{8,})"', (ROOT / "opm_digest" / f).read_text(encoding="utf-8")):
+            out |= {m} | {part.strip("^$()?: ") for part in m.split("|")}
+    return {x for x in out if len(x) >= 10 and _re.search(r"[\s\\(\[|?*+]", x)}
+
+
+def test_methods_page_hard_codes_nothing_that_drifts():
+    """No model id, dollar amount, number (cutoffs, series codes, lookbacks) or rule string on the page."""
+    import re as _re
+    md = methods.text()
+    prose = _re.sub(r"\]\([^)]*\)", "]", md)
+    assert "claude-" not in md.lower()
+    assert not _re.search(r"\$\s?\d", prose)
+    assert not _re.search(r"\d", prose), "a number belongs in the linked file, not the page"
+    hits = [x for x in _rule_literals() if x.lower() in prose.lower()]
+    assert not hits, hits
+    first, rest = md.split("\n\n", 1)
+    for b in rest.strip().splitlines():
+        assert b.startswith("- ") and "](https://" in b, b
+    for f in _re.findall(r"blob/main/(\S+?)\)", md):
+        assert (ROOT / f).exists(), f
+
+
 # ── the scheduled job's guards ───────────────────────────────────────────
 
 FILES = data.parse_files(["accessions/accessions_202609_v1.parquet", "separations/separations_202609_v1.parquet",
