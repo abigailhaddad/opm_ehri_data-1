@@ -1,0 +1,10 @@
+# Settings for the OPM data releases email (opm_digest/).
+#
+# repeat_alarm_share: the share of a month's accessions or separations rows that are identical in every column to
+# rows in the previous month's file at which the email says the file looks like a processing error and the
+# scheduled run opens a GitHub issue. Repeats are always counted; this is only an alarm.
+# Chosen 2026-11-28 from all 260 month pairs on the mirror (Feb 2005 to Sep 2026, each month's earliest file
+# against the previous month's): median share 0.00% (accessions) and 0.01% (separations); the largest were
+# 4.5% (accessions, Jun 2026) and 3.7% (separations, Jun 2026), all in 2026. 20% is more than four times the
+# largest normal month; a duplication on the scale of ~10,000 rows in a ~20,000-row file would be ~50%.
+repeat_alarm_share: 0.20

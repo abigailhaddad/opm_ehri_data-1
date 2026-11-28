@@ -34,6 +34,7 @@ on:
 
 permissions:
   contents: write   # commits posts/opm/ after a real send, for data-stories.abigailhaddad.com
+  issues: write     # the repeated-rows alarm opens an issue
 
 concurrency:
   group: opm-digest
@@ -70,6 +71,23 @@ jobs:
           fi
           if [ -n "${{ inputs.month }}" ]; then ARGS+=(--month "${{ inputs.month }}"); fi
           python -m opm_digest.run "${ARGS[@]}" --out out 2> >(tee out-stderr.log >&2)
+      - name: Open an issue if a file repeats the previous month's at a processing-error scale
+        # Scheduled runs only (manual and example runs just print it); one issue per month.
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in out/*_repeat_alarm.json; do
+            [ -f "$f" ] || continue
+            month=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['month'])" "$f")
+            title="OPM $month: files repeat the previous month's rows at a processing-error scale"
+            existing=$(gh issue list --state all --search "\"$title\" in:title" --json number --jq length)
+            if [ "$existing" -gt 0 ]; then echo "issue already open for $month"; continue; fi
+            { echo "The repeated-rows alarm (opm_digest/facts.py, threshold in config/opm.yaml) fired:"; echo;
+              echo '```json'; cat "$f"; echo '```'; echo; echo "The email's counts include the repeated rows."; } > alarm.md
+            gh issue create --title "$title" --body-file alarm.md
+          done
+
       - name: Keep the email and log
         if: always()
         uses: actions/upload-artifact@v4

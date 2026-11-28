@@ -14,13 +14,19 @@ abbreviations written out). Sub-agencies are grouped by sub-element code within 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pandas as pd
+import yaml
 
 TECH_SERIES = {"2210": "IT management (2210)", "1550": "computer science (1550)", "1560": "data science (1560)"}
 RARE_LOOKBACK = 24        # months of files a series must be absent from to count as "first hire in N months"
 RARE_MIN_LOOKBACK = 12    # fewer months of history on the mirror than this: no rare-series fact
-REPEAT_NOTE_SHARE = 0.02  # repeated rows are mentioned when at least this share of a file's rows repeat
+# The repeat alarm's threshold: the share of a file's rows identical to rows in the previous month's file at which
+# the email says it looks like a processing error and the run opens an issue. Set from the history of every month
+# pair on the mirror; see config/opm.yaml.
+CONFIG = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "opm.yaml").read_text(encoding="utf-8"))
+REPEAT_ALARM_SHARE = float(CONFIG["repeat_alarm_share"])
 TOP = 3
 
 SEPARATION_LABELS = {   # OPM's separation_category -> plain words (unknown categories keep OPM's label)
@@ -120,41 +126,20 @@ def rare_series(acc: pd.DataFrame, history: dict[str, set[str]], names: dict) ->
 def compute(month: str, acc: pd.DataFrame, sep: pd.DataFrame, prev_month: str,
             prev_acc: pd.DataFrame | None, prev_sep: pd.DataFrame | None,
             emp: int | None = None, prev_emp: int | None = None,
-            history: dict[str, set[str]] | None = None,
-            prev2_acc: pd.DataFrame | None = None, prev2_sep: pd.DataFrame | None = None) -> dict:
+            history: dict[str, set[str]] | None = None) -> dict:
     """All facts for one release. prev_* are the previous month's first-report files (None when there isn't a fair
-    comparison); prev2_* the month before that's, used only to find the previous file's own repeated rows;
-    history maps each earlier month to the set of series codes in its accessions file.
-
-    Repeated rows: a row identical in every column to a row in the previous month's file is most likely the same
-    action listed again, so it is left out of every count and comparison except the file totals ("total",
-    "prev_total" of accessions and separations) and headcount. Both sides of a comparison are treated alike: this
-    month's file without its repeats of last month's, last month's without its repeats of the month before. When
-    the month before isn't on the mirror, last month's repeats can't be found, so nothing is left out on either
-    side (f["repeats_excluded"] is False). The files have no person identifier, so a repeat can also be two real
-    actions that look alike; leaving it out can undercount."""
+    comparison); history maps each earlier month to the set of series codes in its accessions file."""
     names = agency_names(acc, sep, prev_acc, prev_sep)
     f: dict = {"month": month, "prev_month": prev_month}
+    f["accessions"] = {"total": n_rows(acc), "in_month": in_month(acc, month)}
+    f["separations"] = {"total": n_rows(sep), "in_month": in_month(sep, month)}
+    for k, df in (("accessions", acc), ("separations", sep)):
+        f[k]["earlier"] = f[k]["total"] - f[k]["in_month"]
     comparable = prev_acc is not None and prev_sep is not None
     f["comparable"] = comparable
-    excluded = comparable and prev2_acc is not None and prev2_sep is not None
-    f["repeats_excluded"] = excluded
-    full_acc, full_sep = acc, sep
-    if excluded:
-        rep_acc, rep_sep = repeated_rows(acc, prev_acc), repeated_rows(sep, prev_sep)
-        acc, sep = acc[~rep_acc.to_numpy()], sep[~rep_sep.to_numpy()]
-        full_prev_acc, full_prev_sep = prev_acc, prev_sep
-        prev_acc = prev_acc[~repeated_rows(prev_acc, prev2_acc).to_numpy()]
-        prev_sep = prev_sep[~repeated_rows(prev_sep, prev2_sep).to_numpy()]
-        f["prev_repeats"] = {"accessions": len(full_prev_acc) - len(prev_acc), "separations": len(full_prev_sep) - len(prev_sep)}
-    f["accessions"] = {"total": n_rows(full_acc), "in_month": in_month(acc, month)}
-    f["separations"] = {"total": n_rows(full_sep), "in_month": in_month(sep, month)}
-    for k in ("accessions", "separations"):
-        f[k]["earlier"] = f[k]["total"] - f[k]["in_month"]
     if comparable:
-        for k, df, full in (("accessions", prev_acc, full_prev_acc if excluded else prev_acc),
-                            ("separations", prev_sep, full_prev_sep if excluded else prev_sep)):
-            f[k]["prev_total"] = n_rows(full)
+        for k, df in (("accessions", prev_acc), ("separations", prev_sep)):
+            f[k]["prev_total"] = n_rows(df)
             f[k]["prev_in_month"] = in_month(df, prev_month)
 
     cats = sep["separation_category"].value_counts()
@@ -163,30 +148,21 @@ def compute(month: str, acc: pd.DataFrame, sep: pd.DataFrame, prev_month: str,
     if "drp_indicator" in sep.columns:
         drp = sep[sep["drp_indicator"] == "Y"]
         f["drp"] = {"total": len(drp), "in_month": in_month(drp, month), "top": _top(by_agency(drp), names, 2)}
-        if excluded:
-            f["drp"]["repeated"] = int((full_sep["drp_indicator"] == "Y").sum()) - len(drp)
         if comparable and "drp_indicator" in prev_sep.columns:
             f["drp"]["prev_total"] = int((prev_sep["drp_indicator"] == "Y").sum())
     rif = sep[sep["separation_category"] == "REDUCTION IN FORCE (RIF)"]
     f["rif"] = {"total": len(rif)}
-    if excluded:
-        frif = full_sep[full_sep["separation_category"] == "REDUCTION IN FORCE (RIF)"]
-        rr = frif[repeated_rows(frif, full_prev_sep).to_numpy()]
-        f["rif"]["repeated"] = len(rr)
-        if len(rr):
-            g = rr.groupby("agency_code").size().sort_values(ascending=False, kind="stable")
-            f["rif"]["repeated_top"] = {"agency": names.get(g.index[0], g.index[0]), "n": int(g.iloc[0])}
     if len(rif):
         g = rif.groupby(["agency_code", "agency_subelement_code"]).size().sort_values(ascending=False, kind="stable")
         (ac, sc), n = g.index[0], int(g.iloc[0])
         rows = rif[(rif["agency_code"] == ac) & (rif["agency_subelement_code"] == sc)]
         top = {"agency": names.get(ac, ac), "subelement": label(rows["agency_subelement"].iloc[0]), "n": n,
                "effective": sorted(set(rows["personnel_action_effective_date_yyyymm"]))}
-        if comparable and not excluded:
+        if comparable:
             top["repeated_from_prev"] = int(repeated_rows(rows, prev_sep).sum())
         f["rif"]["largest"] = top
-    if comparable and (len(rif) or excluded):   # with repeats left out, a month can have none new but some before
-        f["rif"]["prev_total"] = int((prev_sep["separation_category"] == "REDUCTION IN FORCE (RIF)").sum())
+        if comparable:
+            f["rif"]["prev_total"] = int((prev_sep["separation_category"] == "REDUCTION IN FORCE (RIF)").sum())
 
     ha, hs = by_agency(acc), by_agency(sep)
     f["agencies"] = {"most_accessions": _top(ha, names), "most_separations": _top(hs, names)}
@@ -197,9 +173,8 @@ def compute(month: str, acc: pd.DataFrame, sep: pd.DataFrame, prev_month: str,
         f["agencies"]["prev_most_separations"] = _top(by_agency(prev_sep), names, 1)
         pc = prev_sep["separation_category"].value_counts()
         f["prev_top_separation_type"] = SEPARATION_LABELS.get(pc.index[0], label(pc.index[0]).lower()) if len(pc) else None
-        f["repeats"] = ({"accessions": len(full_acc) - len(acc), "separations": len(full_sep) - len(sep)} if excluded else
-                        {"accessions": int(repeated_rows(acc, prev_acc).sum()),
-                         "separations": int(repeated_rows(sep, prev_sep).sum())})
+        f["repeats"] = {"accessions": int(repeated_rows(acc, prev_acc).sum()),
+                        "separations": int(repeated_rows(sep, prev_sep).sum())}
 
     f["tech"] = []
     for code, name in TECH_SERIES.items():
@@ -219,9 +194,12 @@ def compute(month: str, acc: pd.DataFrame, sep: pd.DataFrame, prev_month: str,
     return f
 
 
-def repeats_notable(f: dict) -> bool:
+def repeats_alarm(f: dict) -> list[str]:
+    """The files ("accessions", "separations") whose rows repeat the previous month's file at a processing-error
+    scale (REPEAT_ALARM_SHARE or more of the file's rows). Repeats are always counted; this only raises the alarm."""
     r = f.get("repeats") or {}
-    return any(r.get(k, 0) >= REPEAT_NOTE_SHARE * f[k]["total"] for k in ("accessions", "separations"))
+    return [k for k in ("accessions", "separations")
+            if f[k]["total"] and r.get(k, 0) >= REPEAT_ALARM_SHARE * f[k]["total"]]
 
 
 def numbers_in(f) -> set[str]:

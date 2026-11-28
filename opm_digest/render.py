@@ -148,32 +148,19 @@ def bullets(f: dict) -> list[str]:
         b = f"**Deferred resignations:** {n(drp['total'])}"
         if "prev_total" in drp:
             b += f", {_move(drp['total'], drp['prev_total'], pm)}"
-        if drp.get("repeated"):
-            b += f", not counting {n(drp['repeated'])} {'row' if drp['repeated'] == 1 else 'rows'} that repeat {pm}'s file"
         if drp["total"] and drp["top"]:
             b += f"; the most at {the(drp['top'][0]['agency'])} ({n(drp['top'][0]['n'])})"   # largest, not a majority
         out.append(b + ".")
     rif = f["rif"]
-    if rif["total"] or rif.get("prev_total") or rif.get("repeated"):
-        b = f"**Reductions in force:** {n(rif['total'])}" + (" new this month" if f.get("repeats_excluded") else "")
+    if rif["total"] or rif.get("prev_total"):
+        b = f"**Reductions in force:** {n(rif['total'])}"
         if "prev_total" in rif:
             b += f", {_move(rif['total'], rif['prev_total'], pm)}"
-        top = rif.get("largest")
-        if rif.get("repeated"):        # repeats are left out of the count above and of the comparison
-            rt = rif.get("repeated_top") or {}
-            b += f", not counting {n(rif['repeated'])} {'row' if rif['repeated'] == 1 else 'rows'} that repeat {pm}'s file"
-            if rt and rt["n"] * 2 > rif["repeated"]:
-                b += f" ({n(rt['n'])} of them at {the(rt['agency'])})" if rt["n"] != rif["repeated"] else f" (all at {the(rt['agency'])})"
         b += "."
+        top = rif.get("largest")
         if top and rif["total"]:
-            rep = top.get("repeated_from_prev", 0)
-            if rep and rep == top["n"]:
-                b += (f" The largest group, {n(top['n'])} at {the(top['agency'])}, were already in {pm}'s file, "
-                      "so they aren't new this month.")
-            elif rep:
-                b += f" The largest group was at {the(top['agency'])} ({n(top['n'])}); {n(rep)} of those were already in {pm}'s file."
-            else:
-                b += f" The largest group was at {the(top['agency'])} ({n(top['n'])})."
+            b += (f" Most were at {the(top['agency'])} ({n(top['n'])})." if top["n"] * 2 > rif["total"] else
+                  f" The largest group was at {the(top['agency'])} ({n(top['n'])}).")
         out.append(b)
     emp = f.get("employment")
     if emp:
@@ -221,8 +208,8 @@ def caveat(f: dict) -> str:
                 "that took effect in each month; the other counts are everything in each month's file.")
     else:
         out += f" The mirror has no first file for {pm}, so there are no comparisons."
-    from .facts import repeats_notable
-    if repeats_notable(f):
+    from .facts import repeats_alarm
+    if repeats_alarm(f):
         r = f["repeats"]
         out += (f" {n(r['accessions'])} hire rows and {n(r['separations'])} departure rows in {mn}'s file are "
                 f"identical in every column to rows in {pm}'s; the files have no person identifier, so some may be "
@@ -247,13 +234,25 @@ def unusual(f: dict) -> str | None:
     """At most one short sentence, only when this month's files are unusual; the standing caveats (first reports,
     late reporting, same-stage comparisons) are on the methods page."""
     mn, pm = data.month_name(f["month"]), data.month_name(f["prev_month"])
+    from .facts import repeats_alarm
+    kinds = repeats_alarm(f)
+    if kinds:   # a processing-error scale repeat of last month's file (facts.repeats_alarm, config/opm.yaml)
+        which = {"accessions": "hires", "separations": "departures"}
+        files = and_list([which[k] for k in kinds]) + (" files" if len(kinds) > 1 else " file")
+        nums = and_list([about(f["repeats"][k]) for k in kinds])
+        return (f"OPM's {mn} {files} {'repeat' if len(kinds) > 1 else 'repeats'} about {nums} rows from {pm}'s, "
+                "which looks like a processing error; counts include them.")
     if (f.get("file_versions") or [1]) != [1]:
         return f"These numbers come from a re-issue of OPM's {mn} files, not the first report."
-    from .facts import repeats_notable
-    if repeats_notable(f):
-        return (f"Some {mn} rows repeat {pm} rows exactly; they are left out of the counts above."
-                if f.get("repeats_excluded") else f"Some {mn} rows repeat {pm} rows exactly.")
     return None
+
+
+def about(k: int) -> str:
+    """12,345 -> '12,000'; two significant figures, for 'about N rows'."""
+    if k < 100:
+        return n(k)
+    p = 10 ** (len(str(k)) - 2)
+    return n(round(k / p) * p)
 
 
 def body(f: dict, paths: dict, issue: dict | None, opening: dict | None = None) -> str:

@@ -103,6 +103,7 @@ def test_rare_series_needs_enough_history():
 def test_body_short_caveat_only_when_unusual_and_one_footer_line():
     f = sample()
     f["file_versions"] = [1]
+    f["repeats"] = {"accessions": 0, "separations": 0}   # the tiny sample's few repeats are a big share; not this test
     paths = {"accessions": "accessions/accessions_202609_v1.parquet",
              "separations": "separations/separations_202609_v1.parquet", "employment": None}
     b = render.body(f, paths, {"number": 100, "url": "https://github.com/Impact-Map/opm_ehri_data/issues/100"})
@@ -113,7 +114,8 @@ def test_body_short_caveat_only_when_unusual_and_one_footer_line():
     assert "first-report numbers" not in b and "Comparisons are with" not in b   # standing caveats: methods page
     assert "The files:" not in b and "huggingface.co" not in b                   # data links: methods page
     assert b.rstrip().splitlines()[-1] == "[How this is made](https://data-stories.abigailhaddad.com/opm/#how)"
-    assert "were already in August's file, so they aren't new this month" in b
+    assert "**Reductions in force:** 2, up 1 from August. Most were at the State Department (2)." in b   # every row counted
+    assert "repeat" not in b
     assert "(2210)" not in b and "\n  - IT management:" in b                    # tech: one sub-line per series, no codes
     assert "- **Headcount:** 100 employees, down 12 from August." in b
     assert "Written" not in b and "Claude" not in b       # code-only version
@@ -121,9 +123,11 @@ def test_body_short_caveat_only_when_unusual_and_one_footer_line():
     from opm_digest import facts as F
     f["repeats"] = {"accessions": 0, "separations": 0}
     assert render.unusual(f) is None
-    f["repeats"] = {"accessions": f["accessions"]["total"], "separations": 0}
-    assert render.unusual(f).startswith("Some September rows repeat August rows exactly")
+    f["repeats"] = {"accessions": f["accessions"]["total"], "separations": 0}       # the whole file repeats August's
+    assert render.unusual(f) == ("OPM's September hires file repeats about 9 rows from August's, which looks like a "
+                                 "processing error; counts include them.")
     assert render.unusual(f) in render.body(f, paths, None)
+    f["repeats"] = {"accessions": 0, "separations": 0}
     f["file_versions"] = [3]
     assert render.unusual(f).startswith("These numbers come from a re-issue of OPM's September files")
     assert render.body(f, paths, None, {"lead": "L.", "bullets": ["**X:** y."]}).rstrip().splitlines()[-1] == (
@@ -334,32 +338,24 @@ def test_lead_is_the_biggest_real_change_and_standing_facts_show_only_when_chang
     assert any(x.startswith("**How people left:** quits were the most common way out") for x in b)
 
 
-def test_repeated_rows_are_left_out_of_counts_and_comparisons_on_both_sides():
-    """September repeats 2 of August's State RIF rows; August repeats 1 of July's. New RIFs: 1 in September
-    (3 - 2), 1 in August (2 - 1), so 'the same as August', with the 2 repeats named, not counted."""
-    rif_old = (*ST, "DEPARTMENT OF STATE", "REDUCTION IN FORCE (RIF)", "N", "202605", "0201")
-    rif_aug = (*ST, "DEPARTMENT OF STATE", "REDUCTION IN FORCE (RIF)", "N", "202608", "0201")
-    rif_sep = (*VA, "VHA", "REDUCTION IN FORCE (RIF)", "N", "202609", "0610")
-    quit_ = (*VA, "VHA", "QUIT", "N", "202609", "0610")
-    acc = acc_rows([(*VA, "2210", "INFORMATION TECHNOLOGY MANAGEMENT", "202609")] * 3)
-    sep = sep_rows([rif_old, rif_aug, rif_sep, quit_])
-    pacc = acc_rows([(*VA, "2210", "INFORMATION TECHNOLOGY MANAGEMENT", "202608")] * 2)
-    psep = sep_rows([rif_old, rif_aug, (*VA, "VHA", "QUIT", "N", "202608", "0610")])
-    p2acc = acc_rows([(*VA, "2210", "INFORMATION TECHNOLOGY MANAGEMENT", "202607")])
-    p2sep = sep_rows([rif_old])
-    f = facts.compute("202609", acc, sep, "202608", pacc, psep, None, None, {}, p2acc, p2sep)
-    assert f["repeats_excluded"] and f["repeats"] == {"accessions": 0, "separations": 2}
-    assert f["rif"]["total"] == 1 and f["rif"]["prev_total"] == 1 and f["rif"]["repeated"] == 2
-    assert f["separations"]["total"] == 4                      # file totals keep every row
-    b = render.bullets(f)
-    rif_line = next(x for x in b if x.startswith("**Reductions in force:**"))
-    assert rif_line.startswith("**Reductions in force:** 1 new this month, the same as August, not counting 2 rows "
-                               "that repeat August's file (all at the State Department).")
-    assert render.unusual(f) is None or "left out of the counts above" in render.unusual(f)
-    assert "how this is made" not in (render.unusual(f) or "")   # no second link to the methods page
-    # Without the month before, last month's own repeats can't be found: nothing is left out on either side.
-    g = facts.compute("202609", acc, sep, "202608", pacc, psep, None, None, {})
-    assert not g["repeats_excluded"] and g["rif"]["total"] == 3 and g["rif"]["prev_total"] == 2
+def test_repeat_alarm_fires_only_at_a_processing_error_scale():
+    """Repeats are always counted. The alarm (threshold in config/opm.yaml) fires only when a big share of a file
+    repeats the previous month's; September 2026's 721 of 22,163 hire rows and 460 of 14,350 departure rows don't."""
+    import json
+    f = json.loads((FIX / "opm_202609_facts.json").read_text())
+    assert f["repeats"] == {"accessions": 721, "separations": 460}
+    assert facts.repeats_alarm(f) == [] and render.unusual(f) is None
+    assert 721 / 22163 < facts.REPEAT_ALARM_SHARE
+    f["repeats"] = {"accessions": 721, "separations": 10345}
+    f["separations"]["total"] = 14350
+    if 10345 / 14350 >= facts.REPEAT_ALARM_SHARE:
+        assert facts.repeats_alarm(f) == ["separations"]
+        assert render.unusual(f) == ("OPM's September departures file repeats about 10,000 rows from August's, which "
+                                     "looks like a processing error; counts include them.")
+    assert render.about(10345) == "10,000" and render.about(721) == "720" and render.about(46) == "46"
+    b = render.bullets(json.loads((FIX / "opm_202609_facts.json").read_text()))
+    rif = next(x for x in b if x.startswith("**Reductions in force:**"))
+    assert rif == "**Reductions in force:** 76, up 2 from August. Most were at the State Department (43)."
 
 
 # ── README: short enough not to go out of date (no numbers, model ids or dollar amounts; links the data and site) ──
