@@ -1,0 +1,232 @@
+"""OPM data releases email: facts, rendering, the opening's checks, the send guards, posts and methods."""
+import datetime as dt
+from pathlib import Path
+
+import pandas as pd
+import pytest
+import yaml
+
+from opm_digest import data, facts, methods, opening, posts, render, run
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def acc_rows(rows):
+    """rows: (agency_code, agency, series_code, series, effective)"""
+    return pd.DataFrame([{"agency_code": a, "agency": an, "agency_subelement": an, "agency_subelement_code": a + "00",
+                          "occupational_series_code": sc, "occupational_series": sn,
+                          "personnel_action_effective_date_yyyymm": e, "count": "1",
+                          "accession_category": "NEW HIRE - COMPETITIVE SERVICE APPOINTMENT"}
+                         for a, an, sc, sn, e in rows])
+
+
+def sep_rows(rows):
+    """rows: (agency_code, agency, subelement, category, drp, effective, series_code)"""
+    return pd.DataFrame([{"agency_code": a, "agency": an, "agency_subelement": sub, "agency_subelement_code": a + sub[:2],
+                          "separation_category": cat, "drp_indicator": drp, "personnel_action_effective_date_yyyymm": e,
+                          "occupational_series_code": sc, "occupational_series": "X", "count": "1"}
+                         for a, an, sub, cat, drp, e, sc in rows])
+
+
+VA, IN, ST = ("VA", "DEPARTMENT OF VETERANS AFFAIRS"), ("IN", "DEPARTMENT OF INTERIOR"), ("ST", "DEPARTMENT OF STATE")
+
+
+def sample():
+    acc = acc_rows([(*VA, "2210", "INFORMATION TECHNOLOGY MANAGEMENT", "202609")] * 5
+                   + [(*IN, "0401", "BIOLOGY", "202608")] * 2 + [(*IN, "0993", "RAILROAD RETIREMENT CLAIMS", "202609")]
+                   + [(*IN, " ", "NO DATA REPORTED", "202609")])
+    rif = (*ST, "DEPARTMENT OF STATE", "REDUCTION IN FORCE (RIF)", "N", "202510", "0201")
+    sep = sep_rows([(*VA, "VHA", "QUIT", "N", "202609", "0610")] * 4 + [(*IN, "NPS", "RETIREMENT - VOLUNTARY", "Y", "202609", "0025")] * 3
+                   + [rif] * 2 + [(*VA, "VHA", "QUIT", "N", "202607", "1560")])
+    pacc = acc_rows([(*VA, "2210", "INFORMATION TECHNOLOGY MANAGEMENT", "202608")] * 3 + [(*IN, "0401", "BIOLOGY", "202608")])
+    psep = sep_rows([(*VA, "VHA", "QUIT", "N", "202608", "0610")] * 2 + [rif])
+    history = {data.prev_month("202609", i): {"2210", "0401"} for i in range(1, 25)}
+    return facts.compute("202609", acc, sep, "202608", pacc, psep, 100, 112, history)
+
+
+def test_data_helpers():
+    files = data.parse_files(["accessions/accessions_202609_v1.parquet", "separations/separations_202609_v1.parquet",
+                              "accessions/accessions_202608_v2.parquet", "accessions/accessions_202608_v1.parquet",
+                              "accessions/accessions_202610_v1.parquet", "README.md", "accessions/x_202601_v1.parquet"])
+    assert files[("accessions", "202608")] == [1, 2]
+    assert data.newest_release(files) == "202609"          # October has no separations file yet
+    assert data.first(files, "accessions", "202608").endswith("_202608_v1.parquet")
+    assert data.latest(files, "accessions", "202608").endswith("_202608_v2.parquet")
+    assert data.first_report({("separations", "202503"): [3]}, "separations", "202503") is None
+    assert data.prev_month("202601") == "202512" and data.prev_month("202609", 24) == "202409"
+    assert data.edition("202609") == "2026-09-01" and data.month_label("202609") == "September 2026"
+
+
+def test_label_and_article():
+    assert facts.label("NAT AERONAUTICS AND SPACE ADMINISTRATION") == "National Aeronautics and Space Administration"
+    assert facts.label("U.S. AGENCY FOR INTERNATIONAL DEV") == "U.S. Agency for International Development"
+    assert facts.label("REDUCTION IN FORCE (RIF)") == "Reduction in Force (RIF)"
+    assert render.the("Department of State") == "the Department of State"
+
+
+def test_count_column_must_match_rows():
+    df = pd.DataFrame({"count": ["1", "2"]})
+    with pytest.raises(ValueError, match="count column"):
+        facts.n_rows(df)
+
+
+def test_facts():
+    f = sample()
+    assert f["accessions"] == {"total": 9, "in_month": 7, "earlier": 2, "prev_total": 4, "prev_in_month": 4}
+    assert f["separations"]["total"] == 10 and f["separations"]["in_month"] == 7 and f["separations"]["earlier"] == 3
+    assert [(t["label"], t["n"]) for t in f["separation_types"]] == [("quit", 5), ("voluntary retirement", 3),
+                                                                     ("reduction in force", 2)]
+    assert f["drp"]["total"] == 3 and f["drp"]["top"][0]["agency"] == "Department of Interior" and f["drp"]["prev_total"] == 0
+    assert f["rif"]["largest"] == {"agency": "Department of State", "subelement": "Department of State", "n": 2,
+                                   "effective": ["202510"], "repeated_from_prev": 2}
+    assert f["agencies"]["most_accessions"][0] == {"agency": "Department of Veterans Affairs", "agency_code": "VA", "n": 5}
+    assert [x["agency"] for x in f["agencies"]["separations_up"]] == ["Department of Veterans Affairs",
+                                                                     "Department of Interior"]   # tie: larger count first
+    tech = {t["series_code"]: t for t in f["tech"]}
+    assert tech["2210"]["accessions"] == 5 and tech["2210"]["prev_accessions"] == 3 and tech["1560"]["separations"] == 1
+    # blank series codes never count as a rare series
+    assert [r["series_code"] for r in f["rare_series"]] == ["0993"]
+    assert f["employment"] == {"total": 100, "prev_total": 112, "diff": -12}
+    assert f["repeats"]["separations"] >= 2
+
+
+def test_rare_series_needs_enough_history():
+    acc = acc_rows([(*VA, "0993", "X", "202609")])
+    assert facts.rare_series(acc, {"202608": set()}, {}) == []
+
+
+def test_body_has_caveat_files_and_footer():
+    f = sample()
+    f["file_versions"] = [1]
+    paths = {"accessions": "accessions/accessions_202609_v1.parquet",
+             "separations": "separations/separations_202609_v1.parquet", "employment": None}
+    b = render.body(f, paths, {"number": 100, "url": "https://github.com/Impact-Map/opm_ehri_data/issues/100"})
+    assert b.startswith("OPM's September 2026 files list 9 people joining federal agencies and 10 leaving. Of those, 7 hires")
+    assert "These are first-report numbers (version 1 of OPM's September files)." in b
+    assert "Comparisons are with August's first file (v1)" in b
+    assert "[release note (issue #100)](https://github.com/Impact-Map/opm_ehri_data/issues/100)" in b
+    assert b.rstrip().endswith("*How this is made, and past editions: https://data-stories.abigailhaddad.com/opm/#how*")
+    assert "All 2 of those rows also appear, identical in every column, in August's file." in b
+    assert "12 fewer than August's first snapshot (112)" in b
+    assert "Written" not in b and "Claude" not in b       # code-only version
+    assert render.subject(f) == "OPM's September 2026 files: 9 joining, 10 leaving"
+    f["file_versions"] = [3]
+    assert "version 3 of OPM's September files, a re-issue, not the first report" in render.caveat(f)
+
+
+def ok_opening():
+    return opening.Opening(
+        lead="OPM's September 2026 files list 9 people joining federal agencies and 10 leaving; 7 of the hires took "
+             "effect in September.",
+        bullets=["**How people left:** 5 quits, 3 voluntary retirements and 2 reductions in force.",
+                 "**Agencies:** the Department of Veterans Affairs had the most hires (5).",
+                 "**Deferred resignations:** 3 departures, all at the Department of Interior, up 3 from August's file.",
+                 "**Headcount:** the September snapshot lists 100 employees, down from 112 in August's first snapshot."])
+
+
+def test_a_good_opening_passes():
+    assert opening.problems(ok_opening(), sample()) == []
+
+
+@pytest.mark.parametrize("bad,expect", [
+    ("**Agencies:** hires rose 12% at the Department of Veterans Affairs.", "percentage"),
+    ("**Agencies:** the Department of Veterans Affairs hired 6 people.", "numbers not computed"),
+    ("**Agencies:** 9 people were hired in September.", "file total described as September's own"),
+    ("**Headcount:** headcount rose from 100 to 112.", "not a before/after pair"),
+    ("**Headcount:** up 12 from August's first snapshot.", "wrong direction"),
+    ("**Agencies:** the Department of Energy hired 5 people.", "agency name not in the figures"),
+    ("**Agencies:** a dramatic 5 hires at the Department of Veterans Affairs.", "judgment word"),
+    ("**Agencies:** the final count is 5 at the Department of Veterans Affairs.", "contradicts the late-reporting"),
+    ("**Agencies:** 5 hires, more than a year earlier.", "contradicts the late-reporting"),
+    ("**Agencies:** you should watch the Department of Veterans Affairs (5).", "advice"),
+    ("**Agencies:** Pentagon hiring held at 5.", "not in the figures: 'Pentagon'"),
+    ("Agencies: 5 hires at the Department of Veterans Affairs.", "bold label"),
+    ("**Agencies:** 5 hires at the Department of Veterans Affairs, as the facts show.", "prose about the input"),
+])
+def test_opening_checks_catch(bad, expect):
+    op = ok_opening()
+    op.bullets[1] = bad
+    assert any(expect in p for p in opening.problems(op, sample())), opening.problems(op, sample())
+
+
+def test_opening_skipped_without_key(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert opening.write(sample())["status"] == "skipped"
+
+
+def test_opening_rewrites_once_then_falls_back(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    bad = ok_opening()
+    bad.bullets[0] = "**How people left:** a record 99 quits."
+    calls = []
+    monkeypatch.setattr(opening, "_call", lambda ftext, redo=None, why=None: calls.append(why) or bad)
+    r = opening.write(sample())
+    assert r["status"] == "dropped" and len(calls) == 2 and calls[1]
+    good = ok_opening()
+    seq = iter([bad, good])
+    monkeypatch.setattr(opening, "_call", lambda ftext, redo=None, why=None: next(seq))
+    r = opening.write(sample())
+    assert r["status"] == "kept" and r["bullets"] == good.bullets
+
+
+def test_posts(tmp_path):
+    body = 'Lead "quoted": here\n\n- item\n'
+    p = posts.write_post(tmp_path, posts.TOPIC, posts.SLUG, "2026-09-01", "OPM's September 2026 files: 1 joining, 2 leaving",
+                         body, sent_at="2026-11-05T17:00:00Z")
+    assert p == tmp_path / "posts" / "opm" / "2026-09-01.md"
+    _, front, rest = p.read_text(encoding="utf-8").split("---\n", 2)
+    meta = yaml.safe_load(front)
+    assert meta["topic"] == "OPM data releases" and meta["slug"] == "opm" and str(meta["week"]) == "2026-09-01"
+    assert rest == body
+    assert posts.posted_months(tmp_path) == ["202609"]
+    assert posts.was_sent({"status": "about_to_send"}) and not posts.was_sent({"status": "draft"})
+
+
+def test_methods_file_is_current():
+    assert (ROOT / "methods" / "opm.md").read_text(encoding="utf-8") == methods.text()
+
+
+# ── the scheduled job's guards ───────────────────────────────────────────
+
+FILES = data.parse_files(["accessions/accessions_202609_v1.parquet", "separations/separations_202609_v1.parquet",
+                          "accessions/accessions_202608_v1.parquet", "separations/separations_202608_v1.parquet"])
+
+
+def guard(monkeypatch, tmp_path, age_days, built):
+    monkeypatch.setattr(data, "list_files", lambda: FILES)
+    monkeypatch.setattr(data, "uploaded_at",
+                        lambda paths: dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=age_days))
+    monkeypatch.setattr(run, "build", lambda *a, **k: built.append(a[0]) or (_ for _ in ()).throw(SystemExit(99)))
+
+
+def test_scheduled_run_is_a_no_op_when_posted_or_stale(monkeypatch, tmp_path):
+    built = []
+    guard(monkeypatch, tmp_path, 2, built)
+    posts.write_post(tmp_path, posts.TOPIC, posts.SLUG, "2026-09-01", "s", "b")
+    assert run.main(["--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")]) == 0
+    guard(monkeypatch, tmp_path, 23, built)
+    assert run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")]) == 0
+    assert built == []
+    guard(monkeypatch, tmp_path, 2, built)             # fresh and unposted: builds
+    with pytest.raises(SystemExit):
+        run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")])
+    assert built == ["202609"]
+
+
+@pytest.mark.parametrize("args", [
+    ["--month", "202608", "--mode", "send"],                      # not the newest release
+    ["--month", "202609", "--mode", "send", "--example"],         # examples never send
+    ["--mode", "send", "--preview-to", "x@example.org"],          # previews are drafts only
+])
+def test_send_refused(monkeypatch, tmp_path, args):
+    guard(monkeypatch, tmp_path, 2, [])
+    with pytest.raises(SystemExit) as e:
+        run.main(args + ["--root", str(tmp_path), "--out", str(tmp_path / "out")])
+    assert e.value.code == 2
+
+
+def test_explicit_old_month_send_refused_when_stale(monkeypatch, tmp_path):
+    guard(monkeypatch, tmp_path, 23, [])
+    with pytest.raises(SystemExit) as e:
+        run.main(["--month", "202609", "--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")])
+    assert e.value.code == 2
