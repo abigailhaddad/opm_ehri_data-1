@@ -405,3 +405,26 @@ def test_prompt_matches_what_the_email_prints():
     assert render.caveat(f) not in b and "first-report numbers" not in b
     assert "Since" not in opening.SYSTEM and "a note on late reporting and links to the files" not in opening.SYSTEM
     assert "late_reporting_line_printed_below_your_text" in opening.SYSTEM
+
+
+def test_headings_biggest_change_top_item_and_the_numbers():
+    """2026-11-29: the opening item gets a heading, as in the other topics. For this monthly data email the code
+    lead is the month's biggest change, so its heading says that; a lead that names no change gets none."""
+    import json
+    f = json.loads((FIX / "opm_202609_facts.json").read_text())
+    b = render.body(f, {}, None)
+    paras = b.split("\n\n")
+    assert paras[0] == "## Biggest change" and paras[1] == render.lead(f) and paras[2] == "## The month's numbers"
+    assert paras[3].startswith("- **Hires:**")
+    assert b.count("## ") == 2 and not re.search(r"^## .*\d", b, flags=re.M)        # no counts in headings
+    # the scorecard keeps the row the lead draws on (the same rows every month)
+    assert "- **Deferred resignations:** 1,133" in b
+    # no large change: the lead is an opening line, no heading over it
+    s = sample()
+    s["file_versions"] = [1]
+    b = render.body(s, {}, None)
+    assert b.startswith("OPM's September 2026 data is out, with no large changes") and "Biggest change" not in b
+    assert "\n## The month's numbers\n" in b
+    # Claude's opening (--llm): Top item, then More this month
+    b = render.body(s, {}, None, {"lead": "L.", "bullets": ["**A:** x."]})
+    assert b.startswith("## Top item\n\nL.\n\n## More this month\n\n- **A:** x.")

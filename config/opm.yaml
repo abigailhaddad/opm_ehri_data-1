@@ -19,6 +19,11 @@ text:
   example_prefix: "[Example] "            # example drafts and test copies
   tag: OPM data releases
   subject: "OPM's {month} workforce data is out"
+  headings:   # render.body: why each is used is in its comment there
+    biggest_change: Biggest change     # over the code-written lead, when it names a change
+    top_written: Top item              # over Claude's lead (--llm)
+    numbers: The month's numbers       # over the code-written bullets
+    more_written: More this month      # over Claude's bullets (--llm)
   lead: "The biggest change in OPM's {month} data: {what}, {now}, {direction} from {before} in {prev}."
   lead_no_comparison: "OPM's {month} data is out. The mirror has no first report for {prev}, so there are no comparisons this month."
   lead_no_large_change: "OPM's {month} data is out, with no large changes from {prev}."

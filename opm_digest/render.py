@@ -92,14 +92,25 @@ def _measures(f: dict) -> list[tuple[str, int, int]]:
 
 def lead(f: dict) -> str:
     """The largest relative change, among changes of at least LEAD_MIN_DIFF people from at least LEAD_MIN_BASE."""
+    return _lead(f)[1]
+
+
+def lead_names_a_change(f: dict) -> bool:
+    """True when the code-written lead names one change (not "no comparisons" or "no large changes")."""
+    return _lead(f)[0] == "lead"
+
+
+def _lead(f: dict) -> tuple[str, str]:
+    """(the text key used, the lead)."""
     m, pm = data.month_label(f["month"]), data.month_name(f["prev_month"])
     if not f["comparable"]:
-        return T["lead_no_comparison"].format(month=m, prev=pm)
+        return "lead_no_comparison", T["lead_no_comparison"].format(month=m, prev=pm)
     cands = [(max(a, b) / min(a, b), ph, a, b) for ph, a, b in _measures(f) if min(a, b) >= LEAD_MIN_BASE and abs(a - b) >= LEAD_MIN_DIFF]
     if not cands:
-        return T["lead_no_large_change"].format(month=m, prev=pm)
+        return "lead_no_large_change", T["lead_no_large_change"].format(month=m, prev=pm)
     _, ph, a, b = max(cands, key=lambda c: c[0])
-    return T["lead"].format(month=m, what=ph, now=n(a), direction=T["up"] if a > b else T["down"], before=n(b), prev=pm)
+    return "lead", T["lead"].format(month=m, what=ph, now=n(a), direction=T["up"] if a > b else T["down"],
+                                    before=n(b), prev=pm)
 
 
 def _move(cur: int, prev: int, pm: str) -> str:
@@ -253,7 +264,16 @@ def body(f: dict, paths: dict, issue: dict | None, opening: dict | None = None) 
     paths and issue are kept for the caller's records; the email links the data from the methods page."""
     top = opening["lead"] if opening else lead(f)
     items = opening["bullets"] if opening else bullets(f)
-    out = [top, ""] + [f"- {b}" for b in items] + ["", late_line(f), ""]
+    # A monthly data release, not a list of items: the code lead is the month's biggest change, so it goes under
+    # "Biggest change" (no heading when the lead only says there is none, or no comparison). Claude's lead is its
+    # pick of the single most interesting thing, so it goes under "Top item". The bullets are the month's standing
+    # numbers, the same rows every month, so the row the lead draws on stays in them; their own heading keeps them
+    # from reading as part of the lead.
+    H = T["headings"]
+    head = H["top_written"] if opening else (H["biggest_change"] if lead_names_a_change(f) else None)
+    out = ([f"## {head}", ""] if head else []) + [top, ""]
+    out += [f"## {H['more_written'] if opening else H['numbers']}", ""]
+    out += [f"- {b}" for b in items] + ["", late_line(f), ""]
     note = unusual(f)
     if note:
         out += [note, ""]
