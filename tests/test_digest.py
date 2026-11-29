@@ -354,8 +354,8 @@ def test_count_figures_skips_series_codes_and_years():
 def test_lead_is_the_biggest_real_change_and_standing_facts_show_only_when_changed():
     import json
     f = json.loads((FIX / "opm_202609_facts.json").read_text())
-    assert render.lead(f) == ("The biggest change in OPM's September 2026 data: deferred resignations, 1,133, up from 37 "
-                              "in August.")
+    assert render.lead(f) == ("The biggest change in OPM's September 2026 data: deferred resignations, up 1,096 from "
+                              "August.")   # one number in the lead
     f["agencies"]["prev_most_accessions"] = [{"agency": "Department of Defense", "agency_code": "DD", "n": 1}]
     f["prev_top_separation_type"] = "voluntary retirement"
     b = render.bullets(f)

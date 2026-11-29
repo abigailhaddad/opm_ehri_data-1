@@ -109,8 +109,8 @@ def _lead(f: dict) -> tuple[str, str]:
     if not cands:
         return "lead_no_large_change", T["lead_no_large_change"].format(month=m, prev=pm)
     _, ph, a, b = max(cands, key=lambda c: c[0])
-    return "lead", T["lead"].format(month=m, what=ph, now=n(a), direction=T["up"] if a > b else T["down"],
-                                    before=n(b), prev=pm)
+    return "lead", T["lead"].format(month=m, what=ph, diff=n(abs(a - b)), direction=T["up"] if a > b else T["down"],
+                                    prev=pm)
 
 
 def _move(cur: int, prev: int, pm: str) -> str:

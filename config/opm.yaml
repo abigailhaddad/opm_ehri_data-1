@@ -24,7 +24,7 @@ text:
     top_written: Top item              # over Claude's lead (--llm)
     numbers: The month's numbers       # over the code-written bullets
     more_written: More this month      # over Claude's bullets (--llm)
-  lead: "The biggest change in OPM's {month} data: {what}, {now}, {direction} from {before} in {prev}."
+  lead: "The biggest change in OPM's {month} data: {what}, {direction} {diff} from {prev}."   # one number
   lead_no_comparison: "OPM's {month} data is out. The mirror has no first report for {prev}, so there are no comparisons this month."
   lead_no_large_change: "OPM's {month} data is out, with no large changes from {prev}."
   measures:
