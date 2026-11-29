@@ -66,6 +66,8 @@ text:
     accessions: hires
     separations: departures
   reissue: "These numbers come from a re-issue of OPM's {month} files, not the first report."
+  # Printed under the bullets in every email (render.late_line); the Claude opening is told this exact line.
+  late_line: "Agencies report some actions late, so later OPM files will add to {month}'s hires and departures."
   separation_types:
     QUIT: [quit, quits]
     RETIREMENT - VOLUNTARY: [voluntary retirement, voluntary retirements]

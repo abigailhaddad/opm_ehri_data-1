@@ -3,11 +3,16 @@
     python -m opm_digest.run --mode dry-run --out out/            # newest release, files only
     python -m opm_digest.run --month 202608 --mode draft --example --preview-to you@example.org
 
-With no --month this is the scheduled job: it does nothing unless the newest month on the Hugging Face mirror (with
-both an accessions and a separations file) is newer than every month in posts/opm/ and reached the mirror in the
-past MAX_AGE_DAYS days. mode=send is refused for anything else: an --example, a --month that isn't that release, or
-an old release. --mode dry-run writes out/ only; draft saves a checked Buttondown draft; send sends to the topic's
-subscribers. The written lead needs ANTHROPIC_API_KEY; it is off unless --llm is passed; the code-written email is the default.
+With no --month this is the scheduled job: it builds the newest month on the Hugging Face mirror (with both an
+accessions and a separations file) when that month is newer than every month in posts/opm/ and reached the mirror in
+the past MAX_AGE_DAYS days. When it is newer than the last posted month but older than that, a release was missed:
+the run exits MISSED_EXIT with a message saying so (the workflow's notify job opens an issue), until someone sends it
+with --month <that month> --mode send or a newer release arrives. Before the first post there is nothing to have
+missed, so an old release is skipped quietly (exit 0); the topic starts with the next fresh release, or with an
+explicit --month send. mode=send is refused for an --example, a --month that isn't the newest release, a month
+already posted, and (without --month) an old release; an explicit --month of the newest unposted release may be
+sent whatever its age. --mode dry-run writes out/ only; draft saves a checked Buttondown draft; send sends to the
+topic's subscribers. The written lead needs ANTHROPIC_API_KEY; it is off unless --llm is passed; the code-written email is the default.
 """
 from __future__ import annotations
 
@@ -28,6 +33,7 @@ from .methods import SLUG
 TOPIC = facts.TEXT["tag"]   # the Buttondown tag: config/opm.yaml text:
 
 MAX_AGE_DAYS = 10
+MISSED_EXIT = 4   # a release newer than the last post went unsent past MAX_AGE_DAYS
 COLS = ["agency_code", "agency", "agency_subelement", "agency_subelement_code", "occupational_series_code",
         "occupational_series", "personnel_action_effective_date_yyyymm"]
 
@@ -101,12 +107,22 @@ def main(argv=None) -> int:
     if not a.month and is_posted:
         log({"nothing_to_do": f"{month} already posted"})
         return 0
-    if not a.month and (age is None or age > MAX_AGE_DAYS):
-        log({"nothing_to_do": f"{month} reached the mirror {age} days ago (over {MAX_AGE_DAYS}); not a new release"})
+    stale = age is None or age > MAX_AGE_DAYS
+    if not a.month and stale:
+        when = "an unknown number of" if age is None else age
+        if posted:   # newer than the last post, never sent: say so loudly
+            msg = (f"MISSED RELEASE: OPM {month} reached the mirror {when} days ago (over {MAX_AGE_DAYS}) and was "
+                   f"never sent; the last month posted is {posted[-1]}. Send it with: python -m opm_digest.run "
+                   f"--month {month} --mode send")
+            log({"missed_release": msg})
+            print(msg, file=sys.stderr)
+            return MISSED_EXIT
+        log({"nothing_to_do": f"{month} reached the mirror {when} days ago (over {MAX_AGE_DAYS}) and nothing has "
+                              "been posted yet; the first email goes with the next release (or an explicit --month)"})
         return 0
-    if a.mode == "send" and (a.month and a.month != newest or is_posted or age is None or age > MAX_AGE_DAYS):
-        ap.error(f"refusing to send {month}: only the newest release ({newest}), unsent and under "
-                 f"{MAX_AGE_DAYS} days old, is ever sent")
+    if a.mode == "send" and ((a.month and a.month != newest) or is_posted or (not a.month and stale)):
+        ap.error(f"refusing to send {month}: only the newest release ({newest}), unsent, is ever sent (and without "
+                 f"--month only when under {MAX_AGE_DAYS} days old)")
 
     e = build(month, files, a.cache, use_llm=a.llm)
     a.out.mkdir(parents=True, exist_ok=True)

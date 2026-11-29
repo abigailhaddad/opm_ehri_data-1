@@ -194,7 +194,14 @@ def _signed(d: int) -> str:
     return T["no_change"] if d == 0 else f"{'+' if d > 0 else '-'}{n(abs(d))}"
 
 
+def late_line(f: dict) -> str:
+    """The one line on late reporting printed under the bullets of every email (words: config/opm.yaml)."""
+    return T["late_line"].format(month=data.month_name(f["month"]))
+
+
 def caveat(f: dict) -> str:
+    """Background for the Claude opening (opening.model_facts): what stage these numbers are at and how many came in
+    late. Not printed; the email prints late_line()."""
     mn, pm = data.month_name(f["month"]), data.month_name(f["prev_month"])
     a, s = f["accessions"], f["separations"]
     vs = f.get("file_versions") or [1]
@@ -246,7 +253,7 @@ def body(f: dict, paths: dict, issue: dict | None, opening: dict | None = None) 
     paths and issue are kept for the caller's records; the email links the data from the methods page."""
     top = opening["lead"] if opening else lead(f)
     items = opening["bullets"] if opening else bullets(f)
-    out = [top, ""] + [f"- {b}" for b in items] + [""]
+    out = [top, ""] + [f"- {b}" for b in items] + ["", late_line(f), ""]
     note = unusual(f)
     if note:
         out += [note, ""]

@@ -3,8 +3,10 @@
 # Scheduled daily at 16:30 UTC, plus 22:30 UTC on days 1-10 (OPM's monthly drop usually lands early in the month,
 # at varying hours; Impact-Map's daily_check copies it to Hugging Face). A run does nothing unless the newest month
 # on the mirror with both accessions and separations files is newer than every month in posts/opm/ and reached the
-# mirror in the past 10 days. A scheduled run SENDS only when the repository variable SEND_ENABLED is "true";
-# otherwise it saves a Buttondown draft.
+# mirror in the past 10 days. If it is newer than the last post but older than that (a missed release), the run
+# fails with a message, so the notify job below opens an issue (before the first post, an old release is skipped
+# quietly). A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a
+# Buttondown draft.
 #
 # Manual runs never send: dry-run writes out/ (uploaded as a run artifact); draft saves a draft; example saves a
 # draft labelled [Example] (edition <month>-example) and emails a test copy to the PREVIEW_TO secret only.

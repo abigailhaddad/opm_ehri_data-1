@@ -72,7 +72,8 @@ def model_facts(f: dict) -> dict:
     out = {"release_month": m, "previous_month": pm,
            "what_a_file_holds": (f"{m}'s file lists every action OPM received for {m}, including actions that took "
                                  "effect in earlier months and were reported late."),
-           "caveat_printed_below_your_text": render.caveat(f)}
+           "late_reporting_line_printed_below_your_text": render.late_line(f),
+           "about_these_numbers_not_printed": render.caveat(f)}
     for k, who in (("accessions", "people joining federal agencies (new hires and transfers in)"),
                    ("separations", "people leaving federal agencies")):
         x = f[k]
@@ -119,11 +120,12 @@ class Opening(BaseModel):
     bullets: list[str]
 
 
-SYSTEM = """You write the top of a monthly email about OPM's new federal workforce data, for reporters,
-researchers and federal workers. Below your text the email prints, in code, a "Since <last month>" list (hires and departures that took
-effect in each month, the agencies with the biggest rises, deferred resignations, reductions in force and
-headcount, each with its change), then a note on late reporting and links to the files. Don't repeat that list
-number for number; say what stands out and why it's interesting, and use other details for the bullets.
+SYSTEM = """You write the text of a monthly email about OPM's new federal workforce data, for reporters,
+researchers and federal workers. Your lead and bullets are the whole email apart from what code prints below them:
+one line on late reporting (late_reporting_line_printed_below_your_text in the figures, word for word), a
+sentence only if the files look unusual (a re-issue, or rows repeated from last month's file), and a footer
+linking to how the email is made and its code. No list of figures and no links to the files follow your text.
+Say what stands out and why it's interesting.
 Readers found earlier versions to be walls of numbers and jargon. Write the way a good reporter would tell a
 friend what's new: short, plain, a few facts, almost no numbers.
 
@@ -139,8 +141,9 @@ Words:
 - Say "hires" and "departures" (or "people hired", "people who left"), never "accessions" or "separations".
 - Don't say "first file", "the August file lists" or "file" at all unless you use a total_in_file number. Prefer
   the took_effect_in_<month> numbers: "18,566 hires took effect in August".
-- For comparisons, just say "than in July" or "up from July"; the note below explains that both months are
-  first reports.
+- For comparisons, just say "than in July" or "up from July" (both months' numbers are first reports, at the same
+  stage; about_these_numbers_not_printed explains this, and the email doesn't repeat it).
+- Don't repeat the late-reporting line; it is printed below your text.
 - Don't pair a number with its change ("1,640, up 951 from 689"); give one of them.
 
 Rules:

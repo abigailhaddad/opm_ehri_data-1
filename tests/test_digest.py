@@ -1,5 +1,6 @@
 """OPM data releases email: facts, rendering, the opening's checks, the send guards, posts and methods."""
 import datetime as dt
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -119,6 +120,9 @@ def test_body_short_caveat_only_when_unusual_and_one_footer_line():
     assert "(2210)" not in b and "\n  - IT management:" in b                    # tech: one sub-line per series, no codes
     assert "- **Headcount:** 100 employees, down 12 from August." in b
     assert "Written" not in b and "Claude" not in b       # code-only version
+    # one plain line on late reporting, words in config/opm.yaml, right under the bullets
+    late = "Agencies report some actions late, so later OPM files will add to September's hires and departures."
+    assert late == render.late_line(f) and b.count(late) == 1 and len(re.findall(r"\blate\b", b)) == 1
     assert render.subject(f) == "OPM's September 2026 workforce data is out"
     from opm_digest import facts as F
     f["repeats"] = {"accessions": 0, "separations": 0}
@@ -270,11 +274,37 @@ def test_send_refused(monkeypatch, tmp_path, args):
     assert e.value.code == 2
 
 
-def test_explicit_old_month_send_refused_when_stale(monkeypatch, tmp_path):
-    guard(monkeypatch, tmp_path, 23, [])
+def test_explicit_month_can_send_an_old_release(monkeypatch, tmp_path):
+    """2026-11-29: --month couldn't force a release older than MAX_AGE_DAYS. Now it can (the build is reached);
+    the wrong-month refusals stay."""
+    built = []
+    guard(monkeypatch, tmp_path, 23, built)
+    posts.write_post(tmp_path, run.TOPIC, methods.SLUG, "2026-08-01", "s", "b")
+    with pytest.raises(SystemExit) as e:   # guard's stand-in build stops here, before any send
+        run.main(["--month", "202609", "--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")])
+    assert e.value.code == 99 and built == ["202609"]
+    posts.write_post(tmp_path, run.TOPIC, methods.SLUG, "2026-09-01", "s", "b")   # already posted: refused
     with pytest.raises(SystemExit) as e:
         run.main(["--month", "202609", "--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")])
     assert e.value.code == 2
+
+
+@pytest.mark.parametrize("age", [23, None])
+def test_missed_release_fails_loudly_once_posts_exist(monkeypatch, tmp_path, capsys, age):
+    """A release newer than the last post but past the window used to be skipped with exit 0. Now the scheduled
+    run exits MISSED_EXIT and says how to send it, so the notify job opens an issue."""
+    built = []
+    guard(monkeypatch, tmp_path, age or 0, built)
+    if age is None:
+        monkeypatch.setattr(data, "uploaded_at", lambda paths: None)
+    posts.write_post(tmp_path, run.TOPIC, methods.SLUG, "2026-08-01", "s", "b")
+    for mode in ("send", "draft", "dry-run"):
+        assert run.main(["--mode", mode, "--root", str(tmp_path), "--out", str(tmp_path / "out")]) == run.MISSED_EXIT
+    err = capsys.readouterr().err
+    assert "MISSED RELEASE: OPM 202609" in err and "last month posted is 202608" in err and "--month 202609" in err
+    assert built == []
+    # before the first post there is nothing to have missed: quiet, exit 0
+    assert run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")]) == 0
 
 
 # ── regressions from the first real run (2026-11-28, September 2026 example) ──
@@ -360,3 +390,18 @@ MUST_LINK = ["https://huggingface.co/datasets/impactproject/opm-ehri-data", "htt
 
 def test_readme():
     assert not checks.readme_problems(README, must_link=MUST_LINK)
+
+
+def test_prompt_matches_what_the_email_prints():
+    """2026-11-29: the prompt said a caveat (and a "Since" list and file links) were printed below Claude's text;
+    none were. The model is now given the exact late-reporting line the email prints, and told nothing else follows."""
+    f = sample()
+    f["file_versions"] = [1]
+    mf = opening.model_facts(f)
+    assert "caveat_printed_below_your_text" not in mf
+    assert mf["late_reporting_line_printed_below_your_text"] == render.late_line(f)
+    b = render.body(f, {}, None, {"lead": "L.", "bullets": ["**A:** x.", "**B:** y.", "**C:** z."]})
+    assert render.late_line(f) in b
+    assert render.caveat(f) not in b and "first-report numbers" not in b
+    assert "Since" not in opening.SYSTEM and "a note on late reporting and links to the files" not in opening.SYSTEM
+    assert "late_reporting_line_printed_below_your_text" in opening.SYSTEM
