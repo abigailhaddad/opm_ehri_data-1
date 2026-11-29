@@ -1,11 +1,11 @@
-# EHRI Federal Workforce Data (fork with the OPM data releases email)
+# EHRI Federal Workforce Data (fork with the EHRI data releases email)
 
-This is a fork of [Impact-Map/opm_ehri_data](https://github.com/Impact-Map/opm_ehri_data), whose pipeline copies OPM's EHRI workforce files (accessions, separations and employment) to Hugging Face. The fork adds the "OPM data releases" email of the Federal Data Stories newsletter, in [`opm_digest/`](opm_digest/). The data pipeline and dataset are Impact-Map's.
+This is a fork of [Impact-Map/opm_ehri_data](https://github.com/Impact-Map/opm_ehri_data), whose pipeline copies OPM's EHRI workforce files (accessions, separations and employment) to Hugging Face. The fork adds the "EHRI data releases" email of the Federal Data Stories newsletter, in [`opm_digest/`](opm_digest/). The data pipeline and dataset are Impact-Map's.
 
 ## Links
 
 - Data: [impactproject/opm-ehri-data on Hugging Face](https://huggingface.co/datasets/impactproject/opm-ehri-data), with the [release log](https://github.com/Impact-Map/opm_ehri_data/issues?q=is%3Aissue+%22EHRI+Data+Update%22+in%3Atitle) and a [demo notebook](https://colab.research.google.com/github/Impact-Map/opm_ehri_data/blob/main/demo.ipynb)
-- Website, archive and sign-up: [OPM data releases on Federal Data Stories](https://data-stories.abigailhaddad.com/opm/), with "How this is made" on the same page (written from [`methods/opm.md`](methods/opm.md))
+- Website, archive and sign-up: [EHRI data releases on Federal Data Stories](https://data-stories.abigailhaddad.com/opm/), with "How this is made" on the same page (written from [`methods/opm.md`](methods/opm.md))
 - OPM's own charts: [data.opm.gov](https://data.opm.gov)
 
 ## How it works

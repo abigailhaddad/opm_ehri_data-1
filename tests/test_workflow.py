@@ -35,7 +35,7 @@ def test_notify_job_calls_topic_mail_after_the_main_job():
     assert NOTIFY["uses"] == f"abigailhaddad/topic-mail/.github/workflows/notify.yml@{PIN}"
     assert NOTIFY["permissions"] == {"issues": "write"}
     assert WF["permissions"]["contents"] == "write"          # the workflow's own permissions are unchanged
-    assert NOTIFY["with"] == {"result": "${{ needs.digest.result }}", "title": "OPM data releases email run failed",
+    assert NOTIFY["with"] == {"result": "${{ needs.digest.result }}", "title": "EHRI data releases email run failed",
                               "example": "${{ inputs.example == true }}", "mode": "${{ inputs.mode || '' }}",
                               "show_event": True}
 

@@ -1,4 +1,4 @@
-# Settings and text for the OPM data releases email (opm_digest/).
+# Settings and text for the EHRI data releases email (opm_digest/).
 #
 # repeat_alarm_share: the share of a month's accessions or separations rows that are identical in every column to
 # rows in the previous month's file at which the email says the file looks like a processing error and the
@@ -17,7 +17,7 @@ repeat_alarm_share: 0.20
 #   tech_series       series code -> name for the tech-jobs bullet (facts.py counts these codes)
 text:
   example_prefix: "[Example] "            # example drafts and test copies
-  tag: OPM data releases
+  tag: EHRI data releases
   subject: "OPM's {month} workforce data is out"
   headings:   # render.body: why each is used is in its comment there
     biggest_change: Biggest change     # over the code-written lead, when it names a change

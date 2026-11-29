@@ -1,6 +1,6 @@
 # EHRI Federal Workforce Data Pipeline
 
-This repo mirrors OPM/EHRI federal workforce data to a single HuggingFace dataset (`impactproject/opm-ehri-data`) and opens a GitHub Issue for each new release. This fork also has the "OPM data releases" newsletter email (`opm_digest/`, `.github/workflows/opm_digest.yml`).
+This repo mirrors OPM/EHRI federal workforce data to a single HuggingFace dataset (`impactproject/opm-ehri-data`) and opens a GitHub Issue for each new release. This fork also has the "EHRI data releases" newsletter email (`opm_digest/`, `.github/workflows/opm_digest.yml`).
 
 ## What This Does
 
@@ -30,7 +30,7 @@ HuggingFace's role is the *queryable, throttle-free mirror* plus the diff/email 
 
 ## Email
 
-`daily_check.yml` sends no email in this fork. Impact-Map's Buttondown step and `send_email.py` were removed: they sent every new release to the whole Buttondown list with no tag filter. The pipeline still writes `email_body.txt`; nothing reads it. The only email is `opm_digest.yml`, which sends to the "OPM data releases" topic through topic-mail. `tests/test_workflow.py` fails if the old sender comes back (for example after syncing with Impact-Map).
+`daily_check.yml` sends no email in this fork. Impact-Map's Buttondown step and `send_email.py` were removed: they sent every new release to the whole Buttondown list with no tag filter. The pipeline still writes `email_body.txt`; nothing reads it. The only email is `opm_digest.yml`, which sends to the "EHRI data releases" topic through topic-mail. `tests/test_workflow.py` fails if the old sender comes back (for example after syncing with Impact-Map).
 
 See `HANDOFF.md` for operator guide (credentials, troubleshooting).
 

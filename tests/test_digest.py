@@ -1,4 +1,4 @@
-"""OPM data releases email: facts, rendering, the opening's checks, the send guards, posts and methods."""
+"""EHRI data releases email: facts, rendering, the opening's checks, the send guards, posts and methods."""
 import datetime as dt
 import re
 from pathlib import Path
@@ -199,7 +199,7 @@ def test_posts(tmp_path):
     """A sent edition's post, written the way run.py writes it, meets the hub's contract, and so do the committed ones."""
     posts.write_post(tmp_path, run.TOPIC, methods.SLUG, "2026-09-01", "OPM's September 2026 files: 1 joining, 2 leaving",
                      'Lead "quoted": here\n\n- item\n', sent_at="2026-11-05T17:00:00Z")
-    assert run.TOPIC == "OPM data releases"
+    assert run.TOPIC == "EHRI data releases"
     assert not checks.post_problems(tmp_path, {methods.SLUG: run.TOPIC}, monthly=[methods.SLUG])
     assert not checks.post_problems(ROOT, {methods.SLUG: run.TOPIC}, monthly=[methods.SLUG])
     assert [w[:4] + w[5:7] for w in posts.posted_weeks(tmp_path, methods.SLUG, monthly=True)] == ["202609"]

@@ -1,4 +1,4 @@
-# The "OPM data releases" topic of the Federal Data Stories newsletter (opm_digest/).
+# The "EHRI data releases" topic of the Federal Data Stories newsletter (opm_digest/).
 #
 # Scheduled daily at 16:30 UTC, plus 22:30 UTC on days 1-10 (OPM's monthly drop usually lands early in the month,
 # at varying hours; Impact-Map's daily_check copies it to Hugging Face). A run does nothing unless the newest month
@@ -13,7 +13,7 @@
 #
 # Secrets: BUTTONDOWN_API_KEY (draft/send/example), ANTHROPIC_API_KEY (the written lead; without it the code-written
 # version is used), PREVIEW_TO (a secret so the address stays out of this public repo's logs).
-name: OPM data releases email
+name: EHRI data releases email
 
 on:
   schedule:
@@ -124,7 +124,7 @@ jobs:
       issues: write
     with:
       result: ${{ needs.digest.result }}
-      title: OPM data releases email run failed
+      title: EHRI data releases email run failed
       example: ${{ inputs.example == true }}
       mode: ${{ inputs.mode || '' }}
       show_event: true
