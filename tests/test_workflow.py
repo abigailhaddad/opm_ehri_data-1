@@ -10,7 +10,7 @@ import yaml
 WF_PATH = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "opm_digest.yml"
 WF = yaml.safe_load(WF_PATH.read_text())
 NOTIFY = WF["jobs"]["notify"]
-PIN = "3d09370"
+PIN = "3d09370028740339283578e4c96206193b0f730a"
 
 
 def test_topic_mail_is_pinned_to_one_commit_everywhere():
