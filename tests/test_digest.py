@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-import yaml
+from topic_mail import checks, how_url, posts
 
-from opm_digest import data, facts, methods, opening, posts, render, run
+from opm_digest import data, facts, methods, opening, render, run
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -113,8 +113,7 @@ def test_body_short_caveat_only_when_unusual_and_one_footer_line():
     assert "Most hires" not in b and "How people left" not in b     # standing facts only when they change
     assert "first-report numbers" not in b and "Comparisons are with" not in b   # standing caveats: methods page
     assert "The files:" not in b and "huggingface.co" not in b                   # data links: methods page
-    assert b.rstrip().splitlines()[-1] == ("[How this is made](https://data-stories.abigailhaddad.com/opm/#how)"
-                                                " · [Code](https://github.com/abigailhaddad/opm_ehri_data-1)")
+    assert not checks.footer_problems(b, how_url(methods.SLUG), methods.REPO, claude=False)   # one footer line, last
     assert "**Reductions in force:** 2, up 1 from August. Most were at the State Department (2)." in b   # every row counted
     assert "repeat" not in b
     assert "(2210)" not in b and "\n  - IT management:" in b                    # tech: one sub-line per series, no codes
@@ -131,9 +130,8 @@ def test_body_short_caveat_only_when_unusual_and_one_footer_line():
     f["repeats"] = {"accessions": 0, "separations": 0}
     f["file_versions"] = [3]
     assert render.unusual(f).startswith("These numbers come from a re-issue of OPM's September files")
-    assert render.body(f, paths, None, {"lead": "L.", "bullets": ["**X:** y."]}).rstrip().splitlines()[-1] == (
-        "Written with Claude. [How this is made](https://data-stories.abigailhaddad.com/opm/#how)"
-        " · [Code](https://github.com/abigailhaddad/opm_ehri_data-1)")
+    assert not checks.footer_problems(render.body(f, paths, None, {"lead": "L.", "bullets": ["**X:** y."]}),
+                                      how_url(methods.SLUG), methods.REPO, claude=True)   # with the Claude opening
 
 
 def ok_opening():
@@ -194,16 +192,13 @@ def test_opening_rewrites_once_then_falls_back(monkeypatch):
 
 
 def test_posts(tmp_path):
-    body = 'Lead "quoted": here\n\n- item\n'
-    p = posts.write_post(tmp_path, posts.TOPIC, posts.SLUG, "2026-09-01", "OPM's September 2026 files: 1 joining, 2 leaving",
-                         body, sent_at="2026-11-05T17:00:00Z")
-    assert p == tmp_path / "posts" / "opm" / "2026-09-01.md"
-    _, front, rest = p.read_text(encoding="utf-8").split("---\n", 2)
-    meta = yaml.safe_load(front)
-    assert meta["topic"] == "OPM data releases" and meta["slug"] == "opm" and str(meta["week"]) == "2026-09-01"
-    assert rest == body
-    assert posts.posted_months(tmp_path) == ["202609"]
-    assert posts.was_sent({"status": "about_to_send"}) and not posts.was_sent({"status": "draft"})
+    """A sent edition's post, written the way run.py writes it, meets the hub's contract, and so do the committed ones."""
+    posts.write_post(tmp_path, run.TOPIC, methods.SLUG, "2026-09-01", "OPM's September 2026 files: 1 joining, 2 leaving",
+                     'Lead "quoted": here\n\n- item\n', sent_at="2026-11-05T17:00:00Z")
+    assert run.TOPIC == "OPM data releases"
+    assert not checks.post_problems(tmp_path, {methods.SLUG: run.TOPIC}, monthly=[methods.SLUG])
+    assert not checks.post_problems(ROOT, {methods.SLUG: run.TOPIC}, monthly=[methods.SLUG])
+    assert [w[:4] + w[5:7] for w in posts.posted_weeks(tmp_path, methods.SLUG, monthly=True)] == ["202609"]
 
 
 def test_methods_file_is_current():
@@ -225,9 +220,7 @@ def test_methods_page_hard_codes_nothing_that_drifts():
     import re as _re
     md = methods.text()
     prose = _re.sub(r"\]\([^)]*\)", "]", md)
-    assert "claude-" not in md.lower()
-    assert not _re.search(r"\$\s?\d", prose)
-    assert not _re.search(r"\d", prose), "a number belongs in the linked file, not the page"
+    assert not checks.methods_problems(md)
     hits = [x for x in _rule_literals() if x.lower() in prose.lower()]
     assert not hits, hits
     first, rest = md.split("\n\n", 1)
@@ -254,7 +247,7 @@ def guard(monkeypatch, tmp_path, age_days, built):
 def test_scheduled_run_is_a_no_op_when_posted_or_stale(monkeypatch, tmp_path):
     built = []
     guard(monkeypatch, tmp_path, 2, built)
-    posts.write_post(tmp_path, posts.TOPIC, posts.SLUG, "2026-09-01", "s", "b")
+    posts.write_post(tmp_path, run.TOPIC, methods.SLUG, "2026-09-01", "s", "b")
     assert run.main(["--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")]) == 0
     guard(monkeypatch, tmp_path, 23, built)
     assert run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")]) == 0
@@ -361,35 +354,9 @@ def test_repeat_alarm_fires_only_at_a_processing_error_scale():
 
 
 # ── README: short enough not to go out of date (no numbers, model ids or dollar amounts; links the data and site) ──
-import re
-
 README = Path(__file__).resolve().parents[1] / "README.md"
 MUST_LINK = ["https://huggingface.co/datasets/impactproject/opm-ehri-data", "https://data-stories.abigailhaddad.com/opm/"]
 
 
-def _prose(md: str) -> str:
-    md = re.sub(r"```.*?```", " ", md, flags=re.S)               # code blocks
-    md = re.sub(r"^(?: {4}|\t).*$", " ", md, flags=re.M)         # indented code
-    md = re.sub(r"`[^`]*`", " ", md)                             # inline code
-    md = re.sub(r"\]\([^)]*\)", "]", md)                         # link targets
-    return "\n".join(ln for ln in md.splitlines() if not re.match(r"\s*(?:MIT|Copyright)\b", ln))
-
-
-def test_readme_hard_codes_nothing_that_drifts():
-    md = README.read_text(encoding="utf-8")
-    assert "claude-" not in md.lower()
-    prose = _prose(md)
-    assert not re.search(r"\$\s?\d", prose)
-    assert not re.search(r"\d", prose), [ln for ln in prose.splitlines() if re.search(r"\d", ln)]
-
-
-def test_readme_links_the_data_and_the_website():
-    md = README.read_text(encoding="utf-8")
-    for url in MUST_LINK:
-        assert f"]({url}" in md, url
-
-
-def test_readme_relative_links_point_at_files_that_exist():
-    md = README.read_text(encoding="utf-8")
-    for target in re.findall(r"\]\((?!https?://|#)([^)#]+)", md):
-        assert (README.parent / target).exists(), target
+def test_readme():
+    assert not checks.readme_problems(README, must_link=MUST_LINK)

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import re
 
+from topic_mail import footer, how_url
+
 from . import data
 from .facts import TEXT
-from .methods import footer
+from .methods import REPO, SLUG
 
 T = TEXT   # every word of the email: the text: section of config/opm.yaml
 PLURAL = {words[0]: tuple(words) for words in T["separation_types"].values()}   # label -> (singular, plural)
@@ -262,5 +264,5 @@ def body(f: dict, paths: dict, issue: dict | None, opening: dict | None = None) 
     note = unusual(f)
     if note:
         out += [note, ""]
-    out.append((T["written_with_claude"] if opening else "") + footer())
+    out.append(footer(how_url(SLUG), REPO, claude=bool(opening)))   # "Written with Claude." only with the opening
     return "\n".join(out) + "\n"

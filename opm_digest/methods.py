@@ -1,5 +1,6 @@
 """How the OPM email is made. Shown on data-stories.abigailhaddad.com/opm/#how (from methods/opm.md,
-which `python -m opm_digest.methods` writes); each email ends with one line linking there. tests/test_digest.py
+which `python -m opm_digest.methods` writes); each email ends with topic-mail's footer line
+linking there. tests/test_digest.py
 checks the committed file matches this module and states nothing that lives in code.
 """
 from __future__ import annotations
@@ -7,7 +8,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-SITE = "https://data-stories.abigailhaddad.com"
 SLUG = "opm"
 
 REPO = "https://github.com/abigailhaddad/opm_ehri_data-1"
@@ -34,12 +34,6 @@ file ([facts.py]({CODE}facts.py))
 - Caveat: some rows repeat across monthly files, and every row is counted; the email flags repeats only when the \
 share is unusually large ([facts.py]({CODE}facts.py), [config/opm.yaml]({REPO}/blob/main/config/opm.yaml))
 """
-
-
-def footer() -> str:
-    """The email's last line (render.body adds TEXT["written_with_claude"] only for the opt-in Claude opening)."""
-    from .facts import TEXT
-    return TEXT["footer"].format(site=SITE, slug=SLUG, repo=REPO)
 
 
 def text() -> str:

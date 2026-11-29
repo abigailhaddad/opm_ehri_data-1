@@ -65,8 +65,6 @@ text:
     accessions: hires
     separations: departures
   reissue: "These numbers come from a re-issue of OPM's {month} files, not the first report."
-  written_with_claude: "Written with Claude. "
-  footer: "[How this is made]({site}/{slug}/#how) · [Code]({repo})"
   separation_types:
     QUIT: [quit, quits]
     RETIREMENT - VOLUNTARY: [voluntary retirement, voluntary retirements]
