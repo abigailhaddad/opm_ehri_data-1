@@ -9,7 +9,6 @@ Every day at 10 AM ET, a GitHub Action automatically:
 1. Checks the OPM website (data.opm.gov) for new or updated federal workforce data
 2. Downloads any new files, converts them to parquet (a compact, efficient format), and uploads them to HuggingFace
 3. Creates a GitHub Issue summarizing what changed — row counts, schema changes, and the biggest shifts by agency and pay plan
-4. Sends an email to Buttondown subscribers with a summary of what changed (row count changes, biggest shifts by agency)
 
 **You do not need to run anything manually.** When it's working, you'll see GitHub Issues like:
 
@@ -47,9 +46,7 @@ The HuggingFace dataset contains versioned parquet files organized in folders:
 
 Version numbers (v1, v2, v3) reflect OPM's own revisions. When OPM updates a previously published month, the pipeline uploads the new version alongside the old one.
 
-## Notifications: GitHub Issues vs. Email
-
-The pipeline has two notification channels. They serve different audiences:
+## Notifications: GitHub Issues
 
 ### GitHub Issues (always on)
 
@@ -61,18 +58,9 @@ Every time the pipeline detects new or changed data, it creates a GitHub Issue w
 
 If the pipeline fails, it creates an issue with the full error output and a diagnosis. **GitHub Issues are the primary way to monitor the pipeline.** Anyone watching this repo will get notified.
 
-### Email via Buttondown (optional)
+### No email from this pipeline (in this fork)
 
-The pipeline can also send a shorter HTML email to subscribers via [Buttondown](https://buttondown.email), a simple email newsletter service. The email contains:
-- A heading like "EHRI Data Update: March 2026"
-- Per-file row count changes
-- The top proportional changes (same highlights as the GitHub Issue, but fewer details)
-
-**Current state:** The `BUTTONDOWN_API_KEY` secret in this repo is from the previous owner's personal Buttondown account. Emails currently send from that account. You have a few options:
-
-1. **Create your own Buttondown account** — sign up at buttondown.email, get your API key from Settings > API, and replace the `BUTTONDOWN_API_KEY` secret. Subscribers will need to re-subscribe to the new account. This is free for small subscriber lists.
-2. **Use a different email service** — you'd need to modify `send_email.py` (it's ~35 lines). The pipeline writes the email body to `email_body.txt` and the subject line is passed via environment variable.
-3. **Turn off emails entirely** — just delete the `BUTTONDOWN_API_KEY` secret. The email step then skips with a note and the run stays green; the data upload and GitHub Issue are unaffected. To get the updates by email instead, **Watch** this repo on GitHub (Watch → All Activity, or Custom → Issues).
+In this fork, the daily pipeline sends no email. Its Buttondown step and `send_email.py` were removed because they sent every new release to the whole Buttondown list with no tag filter. To get the updates by email, **Watch** this repo on GitHub (Watch → All Activity, or Custom → Issues). The fork's newsletter email is a separate workflow, `.github/workflows/opm_digest.yml` (see `README.md`).
 
 ## How to Tell If Things Are Working
 
@@ -145,24 +133,9 @@ This system uses two secrets, stored in GitHub repo Settings > Secrets and varia
 
 If you ever move the dataset to a different HuggingFace org, also update `HF_USERNAME` in `opm_pipeline/config.py`.
 
-### Buttondown API Key (`BUTTONDOWN_API_KEY`) — optional
+### Buttondown API Key (`BUTTONDOWN_API_KEY`)
 
-- **What it does:** Sends email notifications to subscribers when new data is published
-- **Current state:** The key in this repo is from Abigail Haddad's Buttondown account (http://buttondown.com/abigailhaddad). It works, but emails come from her account.
-
-**To see what the emails look like:**
-1. Subscribe at http://buttondown.com/abigailhaddad
-2. Go to the Actions tab, click "Daily OPM Data Check", click "Run workflow", and check the **test_mode** box
-3. This will trigger a test run that sends an email with a sample data summary — you'll see the format in your inbox
-
-**To switch to your own Buttondown account:**
-1. Create a free account at https://buttondown.email
-2. Go to Settings > API to find your API key
-3. Update the `BUTTONDOWN_API_KEY` secret in this repo with your new key
-4. Share your Buttondown subscribe link so people can sign up for notifications
-5. (Optional) Ask the previous owner to export their subscriber list so you can import it
-
-**To turn off emails entirely:** Delete the `BUTTONDOWN_API_KEY` secret. The pipeline still works — data uploads and GitHub Issues are unaffected.
+The daily pipeline doesn't use it. Only the newsletter workflow, `.github/workflows/opm_digest.yml`, reads it.
 
 ## If You Need to Change Something
 
@@ -173,8 +146,6 @@ If you ever move the dataset to a different HuggingFace org, also update `HF_USE
 | Change the date range | Edit `opm_pipeline/config.py`, change `START_DATE` / `END_DATE` |
 | Move to a different HuggingFace account | Edit `opm_pipeline/config.py`, change `HF_USERNAME`; update `HF_TOKEN` secret |
 | Re-download everything from scratch | Delete `metadata/file_manifest.json`, run with `--rebuild-manifest` |
-| Stop email notifications | Delete the `BUTTONDOWN_API_KEY` secret |
-| Use a different email service | Modify `send_email.py` (~35 lines); it reads `email_body.txt` and sends via API |
 
 ## Contact
 

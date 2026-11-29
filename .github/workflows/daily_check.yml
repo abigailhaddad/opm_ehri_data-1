@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       test_mode:
-        description: 'Run in test mode (January 2026 only, full report/email)'
+        description: 'Run in test mode (January 2026 only, full report)'
         required: false
         default: 'false'
         type: boolean
@@ -129,12 +129,10 @@ jobs:
       #       git push
       #     fi
 
-      - name: Send Buttondown email notification
-        if: always() && steps.pipeline.outcome == 'success' && steps.pipeline.outputs.success_count != '0' && steps.pipeline.outputs.success_count != ''
-        env:
-          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}
-          EMAIL_SUBJECT: ${{ steps.pipeline.outputs.email_subject }}
-        run: python3 send_email.py
+      # No email step in this fork. Impact-Map's "Send Buttondown email notification" step (send_email.py) sent
+      # every new release to the whole Buttondown list with no tag filter, so it was removed: re-enabling this
+      # workflow can't email the newsletter's subscribers. A sync with Impact-Map would bring the step back;
+      # tests/test_workflow.py fails if it does. The OPM email is opm_digest.yml.
 
       # Renders on the Actions run page directly (no log digging). Always runs.
       - name: Write run summary

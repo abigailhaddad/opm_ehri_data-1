@@ -37,3 +37,29 @@ def test_notify_skips_dry_run_and_example_dispatches_but_not_draft():
     assert not fires("workflow_dispatch", "failure", example=True, mode="draft")
     assert fires("workflow_dispatch", "failure", mode="draft")
     assert fires("workflow_dispatch", "cancelled", mode="draft")
+
+
+# The old sender: Impact-Map's daily_check.yml step ran send_email.py, which POSTed every new release to Buttondown
+# as about_to_send with no tag filter, so it went to every subscriber of every topic. It was removed; a fork sync
+# that brings it back fails here, in the test step that runs before opm_digest.yml builds an email.
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_the_old_unfiltered_sender_is_gone():
+    assert not (ROOT / "send_email.py").exists()
+    daily = (ROOT / ".github" / "workflows" / "daily_check.yml").read_text()
+    for step in yaml.safe_load(daily)["jobs"]["check-and-update"]["steps"]:
+        assert "send_email" not in str(step) and "BUTTONDOWN" not in str(step).upper(), step.get("name")
+
+
+def test_only_the_newsletter_workflow_reads_the_buttondown_key():
+    readers = [p.name for p in (ROOT / ".github" / "workflows").glob("*.y*ml") if "BUTTONDOWN_API_KEY" in p.read_text()]
+    assert readers == ["opm_digest.yml"]
+
+
+def test_no_code_in_the_repo_calls_the_buttondown_api_directly():
+    # opm_digest sends through topic-mail (a pinned dependency), which sends to one tag only
+    hits = [str(p.relative_to(ROOT)) for p in ROOT.rglob("*.py")
+            if ".venv" not in p.parts and p != Path(__file__).resolve()
+            and "api.buttondown" in p.read_text(encoding="utf-8", errors="ignore")]
+    assert hits == []

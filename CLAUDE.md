@@ -1,6 +1,6 @@
 # EHRI Federal Workforce Data Pipeline
 
-This repo mirrors OPM/EHRI federal workforce data to a single HuggingFace dataset (`impactproject/opm-ehri-data`) and notifies subscribers of new releases.
+This repo mirrors OPM/EHRI federal workforce data to a single HuggingFace dataset (`impactproject/opm-ehri-data`) and opens a GitHub Issue for each new release. This fork also has the "OPM data releases" newsletter email (`opm_digest/`, `.github/workflows/opm_digest.yml`).
 
 ## What This Does
 
@@ -15,11 +15,10 @@ HuggingFace's role is the *queryable, throttle-free mirror* plus the diff/email 
 
 ## Key Files
 
-- `run_daily.py` — Daily pipeline entry point (what the GitHub Action runs): list API → diff vs manifest → download new parquet → batch-commit to HF → diff/email
+- `run_daily.py` — Daily pipeline entry point (what the GitHub Action runs): list API → diff vs manifest → download new parquet → batch-commit to HF → diff/issue
 - `opm_pipeline/` — Core package: config, `api` (OPM API client), converter (parquet metadata), uploader, manifest, differ, reporter
 - `metadata/file_manifest.json` — Tracks what's been mirrored (version, publishDate, row counts, columns); used for globally-new column detection
 - `.github/workflows/daily_check.yml` — Daily cron at 14:00 UTC (~10 AM ET) + hourly on days 1–7 (OPM's monthly drop can land any hour)
-- `send_email.py` — Sends Buttondown email; reads `email_body.txt` written by the pipeline
 - `demo.ipynb` — Public demo notebook (Colab-compatible) for exploring the data
 
 ## Technical Details
@@ -29,18 +28,11 @@ HuggingFace's role is the *queryable, throttle-free mirror* plus the diff/email 
 - The API also exposes full history back to 2005 and every prior version (`current=false`), so a re-backfill is just `get_site_manifest` without the current filter — no dedicated backfill script needed
 - HF org hardcoded to `impactproject` in `opm_pipeline/config.py`
 
-## Email Notifications (Buttondown)
+## Email
 
-On successful runs with new or updated files, the pipeline sends an email to Buttondown subscribers. Requires a `BUTTONDOWN_API_KEY` secret in GitHub repo settings.
+`daily_check.yml` sends no email in this fork. Impact-Map's Buttondown step and `send_email.py` were removed: they sent every new release to the whole Buttondown list with no tag filter. The pipeline still writes `email_body.txt`; nothing reads it. The only email is `opm_digest.yml`, which sends to the "OPM data releases" topic through topic-mail. `tests/test_workflow.py` fails if the old sender comes back (for example after syncing with Impact-Map).
 
-- Subject: `New EHRI data available on OPM: X new months, Y updated files` (truncated to 150 chars)
-- Body: HTML email with per-file diff summary (row counts, top proportional changes by agency/pay_plan), link to GitHub issue
-- "New months" = new calendar month of data (v1 files); "updated" = revised version (v2+) of existing month
-- New/removed columns are reported per file; if OPM retroactively adds a column to prior months, it's flagged as "retroactively added to prior months: Month YYYY–Month YYYY (N months)"
-- Failures do NOT trigger emails (only GitHub issues)
-- Email body written to `email_body.txt` by pipeline, read by `send_email.py`
-
-See `HANDOFF.md` for operator guide (credentials, troubleshooting, Buttondown setup).
+See `HANDOFF.md` for operator guide (credentials, troubleshooting).
 
 ## Running
 
@@ -48,5 +40,5 @@ See `HANDOFF.md` for operator guide (credentials, troubleshooting, Buttondown se
 export HF_TOKEN=your_token_here
 python run_daily.py                    # Daily check
 python run_daily.py --rebuild-manifest # Seed manifest from HF (reads parquet schemas via footer, no full download)
-python run_daily.py --test             # Test mode: January 2026 only, full report/email, no manifest save
+python run_daily.py --test             # Test mode: January 2026 only, full report, no manifest save
 ```
