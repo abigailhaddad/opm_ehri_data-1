@@ -125,7 +125,7 @@ def main(argv=None) -> int:
          "issue": (e["issue"] or {}).get("url"), "file": str(a.out / f"{month}_opm.md")})
     if a.mode != "dry-run":
         from topic_mail import send
-        subject = ("[Example] " if a.example else "") + e["subject"]
+        subject = (facts.TEXT["example_prefix"] if a.example else "") + e["subject"]
         edition = e["edition"] + ("-example" if a.example else "")
         r = send(TOPIC, subject[:250], e["body"], edition=edition, mode=a.mode, preview_to=a.preview_to or None)
         log({"topic": TOPIC, "edition": edition, **{x: r.get(x) for x in ("action", "id", "status")}})

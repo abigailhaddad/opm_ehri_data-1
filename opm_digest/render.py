@@ -13,7 +13,6 @@ from .methods import REPO, SLUG
 T = TEXT   # every word of the email: the text: section of config/opm.yaml
 PLURAL = {words[0]: tuple(words) for words in T["separation_types"].values()}   # label -> (singular, plural)
 SHOW_TYPES = 5
-HOW = "https://data-stories.abigailhaddad.com/opm/#how"
 
 
 def n(x: int) -> str:
@@ -217,19 +216,6 @@ def caveat(f: dict) -> str:
                 f"identical in every column to rows in {pm}'s; the files have no person identifier, so some may be "
                 "the same action listed twice.")
     return out
-
-
-def files_line(f: dict, paths: dict, issue: dict | None) -> str:
-    links = [f"[accessions]({data.file_url(paths['accessions'])})",
-             f"[separations]({data.file_url(paths['separations'])})"]
-    if paths.get("employment"):
-        links.append(f"[employment]({data.file_url(paths['employment'])})")
-    out = f"**The files:** {and_list(links)} on Hugging Face"
-    if issue:
-        out += f"; the pipeline's [release note (issue #{issue['number']})]({issue['url']})"
-    else:
-        out += f"; the pipeline's [release notes]({data.ISSUE_LIST_URL})"
-    return out + "."
 
 
 def unusual(f: dict) -> str | None:

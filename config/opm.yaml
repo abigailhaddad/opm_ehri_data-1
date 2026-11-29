@@ -16,6 +16,7 @@ repeat_alarm_share: 0.20
 #   separation_types  OPM's separation_category -> [singular, plural] plain words; unknown categories keep OPM's label
 #   tech_series       series code -> name for the tech-jobs bullet (facts.py counts these codes)
 text:
+  example_prefix: "[Example] "            # example drafts and test copies
   tag: OPM data releases
   subject: "OPM's {month} workforce data is out"
   lead: "The biggest change in OPM's {month} data: {what}, {now}, {direction} from {before} in {prev}."
