@@ -66,7 +66,8 @@ def test_label_and_article():
     assert render.the("Department of Interior") == "the Interior Department"
     assert render.the("Department of the Treasury") == "the Treasury Department"
     assert render.the("Department of the Army") == "the Army"
-    assert render.the("Department of Veterans Affairs") == "the Department of Veterans Affairs"
+    assert render.the("Department of Veterans Affairs") == "the Veterans Affairs Department"   # one style for all
+    assert render.the("Department of Health and Human Services") == "the Health and Human Services Department"
     assert render.the("Social Security Administration") == "the Social Security Administration"
 
 
@@ -359,7 +360,7 @@ def test_lead_is_the_biggest_real_change_and_standing_facts_show_only_when_chang
     f["agencies"]["prev_most_accessions"] = [{"agency": "Department of Defense", "agency_code": "DD", "n": 1}]
     f["prev_top_separation_type"] = "voluntary retirement"
     b = render.bullets(f)
-    assert any(x.startswith("**Most hires:** the Department of Veterans Affairs") and "the Defense Department" in x for x in b)
+    assert any(x.startswith("**Most hires:** the Veterans Affairs Department") and "the Defense Department" in x for x in b)
     assert any(x.startswith("**How people left:** quits were the most common way out") for x in b)
 
 
@@ -428,3 +429,29 @@ def test_headings_biggest_change_top_item_and_the_numbers():
     # Claude's opening (--llm): Top item, then More this month
     b = render.body(s, {}, None, {"lead": "L.", "bullets": ["**A:** x."]})
     assert b.startswith("## Top item\n\nL.\n\n## More this month\n\n- **A:** x.")
+
+
+def test_lead_number_is_not_repeated_in_the_bullets():
+    """September 2026: the lead's "deferred resignations, up 1,096 from August" was repeated in the bullet
+    "Deferred resignations: 1,133, up 1,096 from August; ...". The bullet keeps its count, not the change."""
+    import json
+    f = json.loads((FIX / "opm_202609_facts.json").read_text())
+    assert render.lead_key(f) == "drp"
+    body = render.body(f, {}, None)
+    assert body.count("1,096") == 1
+    assert "- **Deferred resignations:** 1,133; the most at the Interior Department (829)." in body
+    assert "- **Reductions in force:** 76, up 2 from August." in body          # other bullets keep their change
+    # the same for each kind of lead
+    assert render.bullets(f, skip="in_month_hires")[0] == "**Hires:** 18,414 took effect in September."
+    assert render.bullets(f, skip="rise_hires0")[2] == "**Biggest rise in hires:** the Health and Human Services Department, to 1,019."
+
+
+def test_one_style_for_department_names_and_plain_job_categories():
+    import json
+    f = json.loads((FIX / "opm_202609_facts.json").read_text())
+    body = render.body(f, {}, None)
+    assert "the Department of" not in body
+    assert "the Health and Human Services Department" in body and "the Interior Department" in body
+    assert ("**First hires in 24 months in these OPM job categories:** Railroad Retirement Claims Examining at the "
+            "Railroad Retirement Board and Securities Compliance Examining at the Securities and Exchange Commission.") \
+        in body

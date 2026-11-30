@@ -44,6 +44,9 @@ text:
   departures_no_comparison: "**Departures:** {n} took effect in {month}."
   rise_hires: "**Biggest rise in hires:** {agency}, up {diff} to {n}."
   rise_departures: "**Biggest rise in departures:** {agency}, up {diff} to {n}."
+  # the same bullets when the lead already gives the change
+  rise_hires_lead: "**Biggest rise in hires:** {agency}, to {n}."
+  rise_departures_lead: "**Biggest rise in departures:** {agency}, to {n}."
   most_hires: "**Most hires:** {agency} ({n}), taking over from {prev_agency}, which led in {prev}."
   most_departures: "**Most departures:** {agency} ({n}), taking over from {prev_agency}, which led in {prev}."
   how_people_left: "**How people left:** {now} were the most common way out ({n}), replacing {before}."
@@ -62,8 +65,9 @@ text:
   departure_one: "{n} departure"
   departure_many: "{n} departures"
   no_change: no change
-  rare: "**First hires in {months} months:** {items}"
-  rare_item: "{series} jobs at {agencies}"
+  # {series} is OPM's name for an occupational series, its job category (e.g. "Securities Compliance Examining")
+  rare: "**First hires in {months} months in these OPM job categories:** {items}"
+  rare_item: "{series} at {agencies}"
   rare_more: ", and {n} more series"
   repeat_one: "OPM's {month} {kinds} file repeats about {nums} rows from {prev}'s, which looks like a processing error; counts include them."
   repeat_many: "OPM's {month} {kinds} files repeat about {nums} rows from {prev}'s, which looks like a processing error; counts include them."

@@ -38,24 +38,22 @@ def span(months: list[str]) -> str:
     return f"{data.month_label(months[0])} to {data.month_label(months[-1])}"
 
 
-# Departments called by their short name in ordinary writing: "Department of Interior" -> "the Interior Department".
-SHORT_DEPARTMENTS = {"Interior", "State", "Defense", "Justice", "Treasury", "Labor", "Commerce", "Energy", "Education",
-                     "Agriculture", "Transportation"}
 MILITARY = {"Army", "Navy", "Air Force"}
 
 
 def the(agency: str) -> str:
-    """An agency's name as it reads in a sentence: 'Department of Interior' -> 'the Interior Department',
-    'Department of the Army' -> 'the Army', 'Social Security Administration' -> 'the Social Security
-    Administration'. Other names keep OPM's wording, with "the" in front."""
+    """An agency's name as it reads in a sentence, one style for every department: 'Department of Interior' -> 'the
+    Interior Department', 'Department of Health and Human Services' -> 'the Health and Human Services Department',
+    'Department of the Army' -> 'the Army'. Other names keep OPM's wording, with "the" in front: 'Social Security
+    Administration' -> 'the Social Security Administration'."""
     a = " ".join(agency.split())
     if a.lower().startswith("the "):
         return a
     m = re.fullmatch(r"Department of (?:the )?(.+)", a)
-    if m and m.group(1) in SHORT_DEPARTMENTS:
-        return f"the {m.group(1)} Department"
     if m and m.group(1) in MILITARY:
         return f"the {m.group(1)}"
+    if m:
+        return f"the {m.group(1)} Department"
     return f"the {a}"
 
 
@@ -73,21 +71,27 @@ LEAD_MIN_DIFF = 100   # a lead change must move at least this many people (no "R
 LEAD_MIN_BASE = 20    # and start from at least this many, so the ratio means something
 
 
-def _measures(f: dict) -> list[tuple[str, int, int]]:
-    """(phrase, now, before) for the lead: same-stage counts in both months."""
+def _measures(f: dict) -> list[tuple[str, str, int, int]]:
+    """(key, phrase, now, before) for the lead: same-stage counts in both months. The key names the bullet that
+    shows the same change, so the bullet can leave it out (lead_key)."""
     ms = T["measures"]
-    out = [(ms["hires_in_month"], f["accessions"]["in_month"], f["accessions"]["prev_in_month"]),
-           (ms["departures_in_month"], f["separations"]["in_month"], f["separations"]["prev_in_month"])]
+    out = [("in_month_hires", ms["hires_in_month"], f["accessions"]["in_month"], f["accessions"]["prev_in_month"]),
+           ("in_month_departures", ms["departures_in_month"], f["separations"]["in_month"], f["separations"]["prev_in_month"])]
     drp = f.get("drp")
     if drp and "prev_total" in drp:
-        out.append((ms["deferred_resignations"], drp["total"], drp["prev_total"]))
+        out.append(("drp", ms["deferred_resignations"], drp["total"], drp["prev_total"]))
     if "prev_total" in f["rif"]:
-        out.append((ms["reductions_in_force"], f["rif"]["total"], f["rif"]["prev_total"]))
-    for x in f["agencies"].get("accessions_up") or []:
-        out.append((ms["hires_at"].format(agency=the(x["agency"])), x["n"], x["prev"]))
-    for x in f["agencies"].get("separations_up") or []:
-        out.append((ms["departures_at"].format(agency=the(x["agency"])), x["n"], x["prev"]))
+        out.append(("rif", ms["reductions_in_force"], f["rif"]["total"], f["rif"]["prev_total"]))
+    for i, x in enumerate(f["agencies"].get("accessions_up") or []):
+        out.append((f"rise_hires{i}", ms["hires_at"].format(agency=the(x["agency"])), x["n"], x["prev"]))
+    for i, x in enumerate(f["agencies"].get("separations_up") or []):
+        out.append((f"rise_departures{i}", ms["departures_at"].format(agency=the(x["agency"])), x["n"], x["prev"]))
     return out
+
+
+def lead_key(f: dict) -> str | None:
+    """The key of the change the code-written lead names, or None (no comparison, no large change)."""
+    return _lead_pick(f)[0]
 
 
 def lead(f: dict) -> str:
@@ -100,15 +104,26 @@ def lead_names_a_change(f: dict) -> bool:
     return _lead(f)[0] == "lead"
 
 
+def _lead_pick(f: dict) -> tuple[str | None, str | None, int, int]:
+    """(key, phrase, now, before) of the largest relative change that qualifies, or Nones."""
+    if not f["comparable"]:
+        return None, None, 0, 0
+    cands = [(max(a, b) / min(a, b), k, ph, a, b) for k, ph, a, b in _measures(f)
+             if min(a, b) >= LEAD_MIN_BASE and abs(a - b) >= LEAD_MIN_DIFF]
+    if not cands:
+        return None, None, 0, 0
+    _, k, ph, a, b = max(cands, key=lambda c: c[0])
+    return k, ph, a, b
+
+
 def _lead(f: dict) -> tuple[str, str]:
     """(the text key used, the lead)."""
     m, pm = data.month_label(f["month"]), data.month_name(f["prev_month"])
     if not f["comparable"]:
         return "lead_no_comparison", T["lead_no_comparison"].format(month=m, prev=pm)
-    cands = [(max(a, b) / min(a, b), ph, a, b) for ph, a, b in _measures(f) if min(a, b) >= LEAD_MIN_BASE and abs(a - b) >= LEAD_MIN_DIFF]
-    if not cands:
+    k, ph, a, b = _lead_pick(f)
+    if k is None:
         return "lead_no_large_change", T["lead_no_large_change"].format(month=m, prev=pm)
-    _, ph, a, b = max(cands, key=lambda c: c[0])
     return "lead", T["lead"].format(month=m, what=ph, diff=n(abs(a - b)), direction=T["up"] if a > b else T["down"],
                                     prev=pm)
 
@@ -119,25 +134,30 @@ def _move(cur: int, prev: int, pm: str) -> str:
                                                                           n=n(abs(d)), prev=pm)
 
 
-def bullets(f: dict) -> list[str]:
+def bullets(f: dict, skip: str | None = None) -> list[str]:
     """Changes from the previous month's first report; standing facts (who is biggest, how people usually leave)
-    only when they changed."""
+    only when they changed. skip: the lead's key (lead_key); that bullet keeps its count but not the change the lead
+    already gives, so no number is said twice."""
     mn, pm = data.month_name(f["month"]), data.month_name(f["prev_month"])
     a, s = f["accessions"], f["separations"]
     out = []
     if f["comparable"]:
-        out += [T["hires"].format(n=n(a["in_month"]), month=mn, move=_move(a["in_month"], a["prev_in_month"], pm)),
-                T["departures"].format(n=n(s["in_month"]), month=mn, move=_move(s["in_month"], s["prev_in_month"], pm))]
+        out += [T["hires"].format(n=n(a["in_month"]), month=mn, move=_move(a["in_month"], a["prev_in_month"], pm))
+                if skip != "in_month_hires" else T["hires_no_comparison"].format(n=n(a["in_month"]), month=mn),
+                T["departures"].format(n=n(s["in_month"]), month=mn, move=_move(s["in_month"], s["prev_in_month"], pm))
+                if skip != "in_month_departures" else T["departures_no_comparison"].format(n=n(s["in_month"]), month=mn)]
     else:
         out += [T["hires_no_comparison"].format(n=n(a["in_month"]), month=mn),
                 T["departures_no_comparison"].format(n=n(s["in_month"]), month=mn)]
     ag = f["agencies"]
     if ag.get("accessions_up"):
         x = ag["accessions_up"][0]
-        out.append(T["rise_hires"].format(agency=the(x["agency"]), diff=n(x["diff"]), n=n(x["n"])))
+        out.append(T["rise_hires" if skip != "rise_hires0" else "rise_hires_lead"].format(
+            agency=the(x["agency"]), diff=n(x["diff"]), n=n(x["n"])))
     if ag.get("separations_up"):
         x = ag["separations_up"][0]
-        out.append(T["rise_departures"].format(agency=the(x["agency"]), diff=n(x["diff"]), n=n(x["n"])))
+        out.append(T["rise_departures" if skip != "rise_departures0" else "rise_departures_lead"].format(
+            agency=the(x["agency"]), diff=n(x["diff"]), n=n(x["n"])))
     for k, prevk, tmpl in (("most_accessions", "prev_most_accessions", T["most_hires"]),
                            ("most_separations", "prev_most_separations", T["most_departures"])):
         cur, prev = ag[k][:1], ag.get(prevk) or []
@@ -151,7 +171,7 @@ def bullets(f: dict) -> list[str]:
     drp = f.get("drp")
     if drp and (drp["total"] or drp.get("prev_total")):
         b = T["deferred_resignations"].format(n=n(drp["total"]))
-        if "prev_total" in drp:
+        if "prev_total" in drp and skip != "drp":
             b += T["change"].format(move=_move(drp["total"], drp["prev_total"], pm))
         if drp["total"] and drp["top"]:
             b += T["deferred_top"].format(agency=the(drp["top"][0]["agency"]), n=n(drp["top"][0]["n"]))   # largest, not a majority
@@ -159,7 +179,7 @@ def bullets(f: dict) -> list[str]:
     rif = f["rif"]
     if rif["total"] or rif.get("prev_total"):
         b = T["reductions_in_force"].format(n=n(rif["total"]))
-        if "prev_total" in rif:
+        if "prev_total" in rif and skip != "rif":
             b += T["change"].format(move=_move(rif["total"], rif["prev_total"], pm))
         b += "."
         top = rif.get("largest")
@@ -263,7 +283,7 @@ def body(f: dict, paths: dict, issue: dict | None, opening: dict | None = None) 
     """opening: {"lead", "bullets"} written by the model and already checked, or None for the code-only email.
     paths and issue are kept for the caller's records; the email links the data from the methods page."""
     top = opening["lead"] if opening else lead(f)
-    items = opening["bullets"] if opening else bullets(f)
+    items = opening["bullets"] if opening else bullets(f, skip=lead_key(f))
     # A monthly data release, not a list of items: the code lead is the month's biggest change, so it goes under
     # "Biggest change" (no heading when the lead only says there is none, or no comparison). Claude's lead is its
     # pick of the single most interesting thing, so it goes under "Top item". The bullets are the month's standing
