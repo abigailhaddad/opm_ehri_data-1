@@ -30,6 +30,11 @@ keeps growing in later files ([facts.py]({CODE}facts.py))
 - Comparisons: only with the previous month's first version, which is at the same stage ([facts.py]({CODE}facts.py))
 - Hires and departures: actions that took effect in the month itself; other counts are every action in the month's \
 file ([facts.py]({CODE}facts.py))
+- Transfers: moves from one agency to another are left out of hires and departures, using OPM's transfer \
+categories. OPM files some moves between agencies as new hires (from an excepted-service job, or into a different \
+type of service), so not every hire is new to federal service \
+([FedScope data definitions](https://web.archive.org/web/20250615085311/https://www.fedscope.opm.gov/datadefn/DataDefinitions.pdf), \
+[facts.py]({CODE}facts.py))
 - Selection: what the opening and bullets show ([render.py]({CODE}render.py))
 - Caveat: some rows repeat across monthly files, and every row is counted; the email flags repeats only when the \
 share is unusually large ([facts.py]({CODE}facts.py), [config/opm.yaml]({REPO}/blob/main/config/opm.yaml))

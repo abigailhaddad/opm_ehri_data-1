@@ -54,10 +54,10 @@ def lead_on(f, key):
 
 
 @pytest.mark.parametrize("agency, want", [
-    ("Department of Treasury", "EHRI data releases: departures at the Treasury Department up 1,075"),
-    ("Department of Homeland Security", "EHRI data releases: Homeland Security Department departures up 1,075"),
-    ("Department of the Interior", "EHRI data releases: departures at the Interior Department up 1,075"),
-    ("Department of Health and Human Services", "EHRI data releases: Health and Human Services departures up 1,075"),
+    ("Department of Treasury", "EHRI data releases: departures at the Treasury Department up 1,073"),
+    ("Department of Homeland Security", "EHRI data releases: Homeland Security Department departures up 1,073"),
+    ("Department of the Interior", "EHRI data releases: departures at the Interior Department up 1,073"),
+    ("Department of Health and Human Services", "EHRI data releases: Health and Human Services departures up 1,073"),
     ("Court Services and Offender Supervision Agency for the District of Columbia", None),
 ])
 def test_agency_lead_fits_and_keeps_the_number(agency, want):
@@ -70,14 +70,14 @@ def test_agency_lead_fits_and_keeps_the_number(agency, want):
     if want:
         assert s == want
     else:
-        assert s.endswith("… departures up 1,075") and s.split("…")[0].split()[-1].lower() not in render._DANGLING
+        assert s.endswith("… departures up 1,073") and s.split("…")[0].split()[-1].lower() not in render._DANGLING
 
 
 def test_hires_lead():
     f = lead_on(real(), "rise_hires")
     f["agencies"]["accessions_up"] = f["agencies"]["accessions_up"][:1]
     s = render.subject(f)
-    assert ok(s, f) and s.endswith("hires up 527"), s
+    assert ok(s, f) and s.endswith("Treasury Department up 516"), s
 
 
 @pytest.mark.parametrize("comparable", [False, True])

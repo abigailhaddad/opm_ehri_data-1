@@ -12,7 +12,7 @@ from .methods import REPO, SLUG
 
 T = TEXT   # every word of the email: the text: section of config/opm.yaml
 PLURAL = {words[0]: tuple(words) for words in T["separation_types"].values()}   # label -> (singular, plural)
-SHOW_TYPES = 5
+RARE_SHOW = 3   # series named in the first-hires bullet; the rest are counted ("and N more series")
 
 
 def n(x: int) -> str:
@@ -248,9 +248,9 @@ def bullets(f: dict, skip: str | None = None) -> list[str]:
         out.append(T["tech"] + "".join(f"\n  - {x[:1].upper()}{x[1:]}" for x in tech))   # one short sub-line per series
     rare = f.get("rare_series") or []
     if rare:
-        items = [T["rare_item"].format(series=r["series"], agencies=and_list([the(x) for x in r["agencies"]])) for r in rare[:3]]
+        items = [T["rare_item"].format(series=r["series"], agencies=and_list([the(x) for x in r["agencies"]])) for r in rare[:RARE_SHOW]]
         out.append(T["rare"].format(months=rare[0]["months_checked"], items=and_list(items))
-                   + (T["rare_more"].format(n=len(rare) - 3) if len(rare) > 3 else "") + ".")
+                   + (T["rare_more"].format(n=len(rare) - len(items)) if len(rare) > len(items) else "") + ".")
     return out
 
 

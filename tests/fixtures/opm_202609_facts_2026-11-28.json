@@ -1,0 +1,232 @@
+{
+ "month": "202609",
+ "prev_month": "202608",
+ "accessions": {
+  "total": 22163,
+  "in_month": 18414,
+  "earlier": 3749,
+  "prev_total": 20562,
+  "prev_in_month": 18566
+ },
+ "separations": {
+  "total": 14350,
+  "in_month": 11397,
+  "earlier": 2953,
+  "prev_total": 12270,
+  "prev_in_month": 10548
+ },
+ "comparable": true,
+ "separation_types": [
+  {
+   "category": "QUIT",
+   "label": "quit",
+   "n": 5784
+  },
+  {
+   "category": "RETIREMENT - VOLUNTARY",
+   "label": "voluntary retirement",
+   "n": 3740
+  },
+  {
+   "category": "TERMINATION (EXPIRED APPT/OTHER)",
+   "label": "termination (expired appointment or other)",
+   "n": 1864
+  },
+  {
+   "category": "TRANSFER OUT - INDIVIDUAL TRANSFER",
+   "label": "transfer to another agency",
+   "n": 1092
+  },
+  {
+   "category": "OTHER SEPARATION",
+   "label": "other separation",
+   "n": 1021
+  },
+  {
+   "category": "RETIREMENT - EARLY OUT",
+   "label": "early-out retirement",
+   "n": 497
+  },
+  {
+   "category": "RETIREMENT - OTHER",
+   "label": "other retirement",
+   "n": 259
+  },
+  {
+   "category": "REDUCTION IN FORCE (RIF)",
+   "label": "reduction in force",
+   "n": 76
+  },
+  {
+   "category": "TRANSFER OUT - MASS TRANSFER",
+   "label": "mass transfer out",
+   "n": 17
+  }
+ ],
+ "drp": {
+  "total": 1133,
+  "in_month": 1098,
+  "top": [
+   {
+    "agency": "Department of Interior",
+    "agency_code": "IN",
+    "n": 829
+   },
+   {
+    "agency": "Department of Defense",
+    "agency_code": "DD",
+    "n": 138
+   }
+  ],
+  "prev_total": 37
+ },
+ "rif": {
+  "total": 76,
+  "largest": {
+   "agency": "Department of State",
+   "subelement": "Department of State",
+   "n": 43,
+   "effective": [
+    "202509",
+    "202510",
+    "202511"
+   ],
+   "repeated_from_prev": 43
+  },
+  "prev_total": 74
+ },
+ "agencies": {
+  "most_accessions": [
+   {
+    "agency": "Department of Veterans Affairs",
+    "agency_code": "VA",
+    "n": 4981
+   },
+   {
+    "agency": "Department of Homeland Security",
+    "agency_code": "HS",
+    "n": 2365
+   },
+   {
+    "agency": "Department of Defense",
+    "agency_code": "DD",
+    "n": 2183
+   }
+  ],
+  "most_separations": [
+   {
+    "agency": "Department of Veterans Affairs",
+    "agency_code": "VA",
+    "n": 3335
+   },
+   {
+    "agency": "Department of Interior",
+    "agency_code": "IN",
+    "n": 1808
+   },
+   {
+    "agency": "Department of Homeland Security",
+    "agency_code": "HS",
+    "n": 1660
+   }
+  ],
+  "accessions_up": [
+   {
+    "agency": "Department of Health and Human Services",
+    "agency_code": "HE",
+    "n": 1019,
+    "prev": 492,
+    "diff": 527
+   },
+   {
+    "agency": "Department of Treasury",
+    "agency_code": "TR",
+    "n": 1229,
+    "prev": 708,
+    "diff": 521
+   }
+  ],
+  "separations_up": [
+   {
+    "agency": "Department of Interior",
+    "agency_code": "IN",
+    "n": 1808,
+    "prev": 733,
+    "diff": 1075
+   },
+   {
+    "agency": "Department of Defense",
+    "agency_code": "DD",
+    "n": 514,
+    "prev": 161,
+    "diff": 353
+   }
+  ]
+ },
+ "repeats": {
+  "accessions": 721,
+  "separations": 460
+ },
+ "tech": [
+  {
+   "series_code": "2210",
+   "series": "IT management (2210)",
+   "accessions": 730,
+   "separations": 391,
+   "prev_accessions": 691,
+   "prev_separations": 291
+  },
+  {
+   "series_code": "1550",
+   "series": "computer science (1550)",
+   "accessions": 118,
+   "separations": 35,
+   "prev_accessions": 170,
+   "prev_separations": 17
+  },
+  {
+   "series_code": "1560",
+   "series": "data science (1560)",
+   "accessions": 46,
+   "separations": 6,
+   "prev_accessions": 40,
+   "prev_separations": 6
+  }
+ ],
+ "rare_series": [
+  {
+   "series_code": "0993",
+   "series": "Railroad Retirement Claims Examining",
+   "n": 1,
+   "agencies": [
+    "Railroad Retirement Board"
+   ],
+   "effective": [
+    "202609"
+   ],
+   "months_checked": 24,
+   "since": "202409"
+  },
+  {
+   "series_code": "1831",
+   "series": "Securities Compliance Examining",
+   "n": 1,
+   "agencies": [
+    "Securities and Exchange Commission"
+   ],
+   "effective": [
+    "202609"
+   ],
+   "months_checked": 24,
+   "since": "202409"
+  }
+ ],
+ "employment": {
+  "total": 2017021,
+  "prev_total": 2024832,
+  "diff": -7811
+ },
+ "file_versions": [
+  1
+ ]
+}

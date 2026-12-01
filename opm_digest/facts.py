@@ -4,6 +4,13 @@ Units: one row of an accessions or separations file is one personnel action (the
 summing it is checked against the row count). An accessions row is someone joining an agency (a new hire or a
 transfer in); a separations row is someone leaving (quit, retirement, transfer out, reduction in force...).
 
+Hires and departures leave out transfers between agencies (TRANSFER_IN, TRANSFER_OUT below): a transfer moves a
+federal employee from one agency to another, so it is neither a hire into nor a departure from federal service. Every
+hire and departure count uses them (totals, in-month counts, agencies, departure types, tech series, rare series).
+Deferred resignations, reductions in force and the repeated-rows check use every row of the file. OPM's own "new
+hire" categories still include some moves between agencies (from an excepted-service job, or into a different type
+of service), so hires are not all people new to federal service.
+
 A month's file holds the actions OPM received for that month, including actions that took effect in earlier months
 and were reported late. So "the September file" is not the same as "September's hires": both numbers are kept, and
 every comparison is between two files at the same stage (each month's first report, v1).
@@ -29,6 +36,14 @@ REPEAT_ALARM_SHARE = float(CONFIG["repeat_alarm_share"])
 TEXT = CONFIG["text"]   # every word of the email: config/opm.yaml text:
 TECH_SERIES = {code: f"{name} ({code})" for code, name in TEXT["tech_series"].items()}
 TOP = 3
+
+# OPM's accession_category_code / separation_category_code for a move between agencies "with a break in service of 3
+# days or less" (FedScope Data Definitions, revised February 18, 2014, pp. 3-4 and 12-13: "Transfers-In" (a)
+# Individual, (b) Mass; "Transfers-Out" (a) Individual, (b) Mass). data.opm.gov's files use the same codes and labels;
+# checked 2026-12-01 on every month's earliest accessions and separations file on the mirror (Jan 2005 to Sep 2026):
+# each code has had one label throughout, and no other code is labelled a transfer. transfers() fails if that changes.
+TRANSFER_IN = {"AA": "TRANSFER IN - INDIVIDUAL TRANSFER", "AB": "TRANSFER IN - MASS TRANSFER"}
+TRANSFER_OUT = {"SA": "TRANSFER OUT - INDIVIDUAL TRANSFER", "SB": "TRANSFER OUT - MASS TRANSFER"}
 
 # OPM's separation_category -> plain words (unknown categories keep OPM's label); config/opm.yaml text:
 SEPARATION_LABELS = {cat: words[0] for cat, words in TEXT["separation_types"].items()}
@@ -63,6 +78,20 @@ def n_rows(df: pd.DataFrame) -> int:
         if s != len(df):
             raise ValueError(f"count column sums to {s} but the file has {len(df)} rows")
     return len(df)
+
+
+def transfers(df: pd.DataFrame, kind: str) -> pd.Series:
+    """True for each row that is a transfer between agencies. kind: "accession" or "separation". Raises if a
+    transfer code carries a different label, or a row labelled a transfer has another code (OPM changed its codes)."""
+    codes = TRANSFER_IN if kind == "accession" else TRANSFER_OUT
+    code = df[f"{kind}_category_code"].astype("string").str.strip()
+    lab = df[f"{kind}_category"].astype("string").str.strip().str.upper()
+    is_t = code.isin(list(codes)).fillna(False)
+    bad = (is_t & (lab != code.map(codes))).fillna(True) | (~is_t & lab.str.startswith("TRANSFER").fillna(False))
+    if bad.any():
+        pairs = sorted(set(zip(code[bad].fillna("<NA>"), lab[bad].fillna("<NA>"))))
+        raise ValueError(f"{kind} category codes don't match the transfer codes in facts.py: {pairs[:5]}")
+    return is_t.astype(bool)
 
 
 def in_month(df: pd.DataFrame, yyyymm: str) -> int:
@@ -100,7 +129,8 @@ def _changes(cur: pd.Series, prev: pd.Series, names: dict, n: int = 2) -> list[d
 
 
 def rare_series(acc: pd.DataFrame, history: dict[str, set[str]], names: dict) -> list[dict]:
-    """Series with at least one accession in this file and none in any of the previous months' files."""
+    """Series with at least one hire in this file (acc: transfers already left out) and no accession at all, transfers
+    included, in any of the previous months' files (history), so "first hire" holds either way."""
     if len(history) < RARE_MIN_LOOKBACK:
         return []
     seen = set().union(*history.values())
@@ -123,26 +153,39 @@ def compute(month: str, acc: pd.DataFrame, sep: pd.DataFrame, prev_month: str,
     comparison); history maps each earlier month to the set of series codes in its accessions file."""
     names = agency_names(acc, sep, prev_acc, prev_sep)
     f: dict = {"month": month, "prev_month": prev_month}
-    f["accessions"] = {"total": n_rows(acc), "in_month": in_month(acc, month)}
-    f["separations"] = {"total": n_rows(sep), "in_month": in_month(sep, month)}
+    # every row of each file: the repeat check and the deferred-resignation and RIF counts use these
+    all_acc, all_sep, all_prev_sep = acc, sep, prev_sep
+    f["file_rows"] = {"accessions": n_rows(all_acc), "separations": n_rows(all_sep)}
+    t_in, t_out = transfers(acc, "accession"), transfers(sep, "separation")
+    f["transfers"] = {"in": int(t_in.sum()), "out": int(t_out.sum()),
+                      "in_in_month": in_month(acc[t_in], month), "out_in_month": in_month(sep[t_out], month)}
+    acc, sep = acc[~t_in], sep[~t_out]          # hires and departures from here on
+    if prev_acc is not None and prev_sep is not None:
+        f["file_rows"]["prev_accessions"], f["file_rows"]["prev_separations"] = n_rows(prev_acc), n_rows(prev_sep)
+        p_in, p_out = transfers(prev_acc, "accession"), transfers(prev_sep, "separation")
+        f["transfers"]["prev_in"], f["transfers"]["prev_out"] = int(p_in.sum()), int(p_out.sum())
+        all_prev_acc = prev_acc
+        prev_acc, prev_sep = prev_acc[~p_in], prev_sep[~p_out]
+    f["accessions"] = {"total": len(acc), "in_month": in_month(acc, month)}
+    f["separations"] = {"total": len(sep), "in_month": in_month(sep, month)}
     for k, df in (("accessions", acc), ("separations", sep)):
         f[k]["earlier"] = f[k]["total"] - f[k]["in_month"]
     comparable = prev_acc is not None and prev_sep is not None
     f["comparable"] = comparable
     if comparable:
         for k, df in (("accessions", prev_acc), ("separations", prev_sep)):
-            f[k]["prev_total"] = n_rows(df)
+            f[k]["prev_total"] = len(df)
             f[k]["prev_in_month"] = in_month(df, prev_month)
 
     cats = sep["separation_category"].value_counts()
     f["separation_types"] = [{"category": c, "label": SEPARATION_LABELS.get(c, label(c).lower()), "n": int(v)}
                              for c, v in cats.items()]
-    if "drp_indicator" in sep.columns:
-        drp = sep[sep["drp_indicator"] == "Y"]
+    if "drp_indicator" in all_sep.columns:
+        drp = all_sep[all_sep["drp_indicator"] == "Y"]
         f["drp"] = {"total": len(drp), "in_month": in_month(drp, month), "top": _top(by_agency(drp), names, 2)}
-        if comparable and "drp_indicator" in prev_sep.columns:
-            f["drp"]["prev_total"] = int((prev_sep["drp_indicator"] == "Y").sum())
-    rif = sep[sep["separation_category"] == "REDUCTION IN FORCE (RIF)"]
+        if comparable and "drp_indicator" in all_prev_sep.columns:
+            f["drp"]["prev_total"] = int((all_prev_sep["drp_indicator"] == "Y").sum())
+    rif = all_sep[all_sep["separation_category"] == "REDUCTION IN FORCE (RIF)"]
     f["rif"] = {"total": len(rif)}
     if len(rif):
         g = rif.groupby(["agency_code", "agency_subelement_code"]).size().sort_values(ascending=False, kind="stable")
@@ -151,10 +194,10 @@ def compute(month: str, acc: pd.DataFrame, sep: pd.DataFrame, prev_month: str,
         top = {"agency": names.get(ac, ac), "subelement": label(rows["agency_subelement"].iloc[0]), "n": n,
                "effective": sorted(set(rows["personnel_action_effective_date_yyyymm"]))}
         if comparable:
-            top["repeated_from_prev"] = int(repeated_rows(rows, prev_sep).sum())
+            top["repeated_from_prev"] = int(repeated_rows(rows, all_prev_sep).sum())
         f["rif"]["largest"] = top
         if comparable:
-            f["rif"]["prev_total"] = int((prev_sep["separation_category"] == "REDUCTION IN FORCE (RIF)").sum())
+            f["rif"]["prev_total"] = int((all_prev_sep["separation_category"] == "REDUCTION IN FORCE (RIF)").sum())
 
     ha, hs = by_agency(acc), by_agency(sep)
     f["agencies"] = {"most_accessions": _top(ha, names), "most_separations": _top(hs, names)}
@@ -165,8 +208,8 @@ def compute(month: str, acc: pd.DataFrame, sep: pd.DataFrame, prev_month: str,
         f["agencies"]["prev_most_separations"] = _top(by_agency(prev_sep), names, 1)
         pc = prev_sep["separation_category"].value_counts()
         f["prev_top_separation_type"] = SEPARATION_LABELS.get(pc.index[0], label(pc.index[0]).lower()) if len(pc) else None
-        f["repeats"] = {"accessions": int(repeated_rows(acc, prev_acc).sum()),
-                        "separations": int(repeated_rows(sep, prev_sep).sum())}
+        f["repeats"] = {"accessions": int(repeated_rows(all_acc, all_prev_acc).sum()),
+                        "separations": int(repeated_rows(all_sep, all_prev_sep).sum())}
 
     f["tech"] = []
     for code, name in TECH_SERIES.items():
@@ -188,10 +231,12 @@ def compute(month: str, acc: pd.DataFrame, sep: pd.DataFrame, prev_month: str,
 
 def repeats_alarm(f: dict) -> list[str]:
     """The files ("accessions", "separations") whose rows repeat the previous month's file at a processing-error
-    scale (REPEAT_ALARM_SHARE or more of the file's rows). Repeats are always counted; this only raises the alarm."""
+    scale (REPEAT_ALARM_SHARE or more of the file's rows, transfers included). Repeats are always counted; this only
+    raises the alarm."""
     r = f.get("repeats") or {}
+    rows = f.get("file_rows") or {k: f[k]["total"] for k in ("accessions", "separations")}
     return [k for k in ("accessions", "separations")
-            if f[k]["total"] and r.get(k, 0) >= REPEAT_ALARM_SHARE * f[k]["total"]]
+            if rows[k] and r.get(k, 0) >= REPEAT_ALARM_SHARE * rows[k]]
 
 
 def numbers_in(f) -> set[str]:

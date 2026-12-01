@@ -12,19 +12,30 @@ from opm_digest import data, facts, methods, opening, render, run
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def acc_rows(rows):
+# OPM's category codes and labels, as in every accessions and separations file on the mirror (2005-2026)
+ACC_CODES = {"TRANSFER IN - INDIVIDUAL TRANSFER": "AA", "TRANSFER IN - MASS TRANSFER": "AB",
+             "NEW HIRE - COMPETITIVE SERVICE APPOINTMENT": "AC", "NEW HIRE - EXCEPTED SERVICE APPOINTMENT": "AD",
+             "NEW HIRE - SENIOR EXECUTIVE SERVICE (SES) APPT": "AE"}
+SEP_CODES = {"TRANSFER OUT - INDIVIDUAL TRANSFER": "SA", "TRANSFER OUT - MASS TRANSFER": "SB", "QUIT": "SC",
+             "RETIREMENT - VOLUNTARY": "SD", "RETIREMENT - EARLY OUT": "SE", "RETIREMENT - OTHER": "SG",
+             "REDUCTION IN FORCE (RIF)": "SH", "TERMINATION (EXPIRED APPT/OTHER)": "SJ", "OTHER SEPARATION": "SL"}
+NEW_HIRE = "NEW HIRE - COMPETITIVE SERVICE APPOINTMENT"
+
+
+def acc_rows(rows, category=NEW_HIRE):
     """rows: (agency_code, agency, series_code, series, effective)"""
     return pd.DataFrame([{"agency_code": a, "agency": an, "agency_subelement": an, "agency_subelement_code": a + "00",
                           "occupational_series_code": sc, "occupational_series": sn,
                           "personnel_action_effective_date_yyyymm": e, "count": "1",
-                          "accession_category": "NEW HIRE - COMPETITIVE SERVICE APPOINTMENT"}
+                          "accession_category": category, "accession_category_code": ACC_CODES[category]}
                          for a, an, sc, sn, e in rows])
 
 
 def sep_rows(rows):
     """rows: (agency_code, agency, subelement, category, drp, effective, series_code)"""
     return pd.DataFrame([{"agency_code": a, "agency": an, "agency_subelement": sub, "agency_subelement_code": a + sub[:2],
-                          "separation_category": cat, "drp_indicator": drp, "personnel_action_effective_date_yyyymm": e,
+                          "separation_category": cat, "separation_category_code": SEP_CODES[cat], "drp_indicator": drp,
+                          "personnel_action_effective_date_yyyymm": e,
                           "occupational_series_code": sc, "occupational_series": "X", "count": "1"}
                          for a, an, sub, cat, drp, e, sc in rows])
 
@@ -314,8 +325,9 @@ FIX = ROOT / "tests" / "fixtures"
 
 
 def real():
+    """The facts Claude was given on 2026-11-28 (hires and departures still included transfers) and its attempts."""
     import json
-    f = json.loads((FIX / "opm_202609_facts.json").read_text())
+    f = json.loads((FIX / "opm_202609_facts_2026-11-28.json").read_text())
     return f, json.loads((FIX / "opm_202609_attempts.json").read_text())
 
 
@@ -442,8 +454,8 @@ def test_lead_number_is_not_repeated_in_the_bullets():
     assert "- **Deferred resignations:** 1,133; the most at the Interior Department (829)." in body
     assert "- **Reductions in force:** 76, up 2 from August." in body          # other bullets keep their change
     # the same for each kind of lead
-    assert render.bullets(f, skip="in_month_hires")[0] == "**Hires:** 18,414 took effect in September."
-    assert render.bullets(f, skip="rise_hires0")[2] == "**Biggest rise in hires:** the Health and Human Services Department, to 1,019."
+    assert render.bullets(f, skip="in_month_hires")[0] == "**Hires:** 18,044 took effect in September."
+    assert render.bullets(f, skip="rise_hires0")[2] == "**Biggest rise in hires:** the Treasury Department, to 1,219."
 
 
 def test_one_style_for_department_names_and_plain_job_categories():
@@ -451,7 +463,97 @@ def test_one_style_for_department_names_and_plain_job_categories():
     f = json.loads((FIX / "opm_202609_facts.json").read_text())
     body = render.body(f, {}, None)
     assert "the Department of" not in body
-    assert "the Health and Human Services Department" in body and "the Interior Department" in body
+    assert "the Treasury Department" in body and "the Interior Department" in body
     assert ("**First hires in 24 months in these OPM job categories:** Railroad Retirement Claims Examining at the "
             "Railroad Retirement Board and Securities Compliance Examining at the Securities and Exchange Commission.") \
         in body
+
+
+# ── transfers between agencies (2026-12-01): not hires or departures ──
+
+def test_transfers_are_not_hires_or_departures():
+    """Every accessions row used to count as a hire and every separations row as a departure, transfers included.
+    Codes and labels are OPM's (FedScope Data Definitions, pp. 3-4 and 12-13; the same in every file on the mirror).
+    A mass transfer in (Aug 2022: 14,938 rows moved into Defense's military treatment facilities) is not hiring."""
+    acc = pd.concat([acc_rows([(*VA, "2210", "INFORMATION TECHNOLOGY MANAGEMENT", "202609")] * 2),
+                     acc_rows([(*IN, "2210", "INFORMATION TECHNOLOGY MANAGEMENT", "202609")] * 6, "TRANSFER IN - MASS TRANSFER"),
+                     acc_rows([(*IN, "0993", "RAILROAD RETIREMENT CLAIMS", "202609")], "TRANSFER IN - INDIVIDUAL TRANSFER")],
+                    ignore_index=True)
+    sep = sep_rows([(*VA, "VHA", "QUIT", "N", "202609", "0610")]
+                   + [(*IN, "NPS", "TRANSFER OUT - INDIVIDUAL TRANSFER", "N", "202609", "2210")] * 4
+                   + [(*IN, "NPS", "TRANSFER OUT - MASS TRANSFER", "N", "202608", "2210")]
+                   + [(*ST, "DEPARTMENT OF STATE", "REDUCTION IN FORCE (RIF)", "N", "202609", "0201")])
+    pacc = acc_rows([(*VA, "2210", "INFORMATION TECHNOLOGY MANAGEMENT", "202608")])
+    psep = sep_rows([(*VA, "VHA", "QUIT", "N", "202608", "0610")])
+    history = {data.prev_month("202609", i): {"2210"} for i in range(1, 25)}
+    f = facts.compute("202609", acc, sep, "202608", pacc, psep, history=history)
+    assert f["file_rows"] == {"accessions": 9, "separations": 7, "prev_accessions": 1, "prev_separations": 1}
+    assert f["accessions"] == {"total": 2, "in_month": 2, "earlier": 0, "prev_total": 1, "prev_in_month": 1}
+    assert f["separations"]["total"] == 2 and f["separations"]["in_month"] == 2
+    assert f["transfers"] == {"in": 7, "out": 5, "in_in_month": 7, "out_in_month": 4, "prev_in": 0, "prev_out": 0}
+    # every row is a hire, a departure or a transfer
+    assert f["accessions"]["total"] + f["transfers"]["in"] == f["file_rows"]["accessions"]
+    assert f["separations"]["total"] + f["transfers"]["out"] == f["file_rows"]["separations"]
+    assert [x["agency_code"] for x in f["agencies"]["most_accessions"]] == ["VA"]          # Interior's 7 are transfers
+    assert [x["agency_code"] for x in f["agencies"]["accessions_up"]] == ["VA"]
+    assert "IN" not in [x["agency_code"] for x in f["agencies"]["most_separations"]]
+    assert [t["label"] for t in f["separation_types"]] == ["quit", "reduction in force"]
+    tech = {t["series_code"]: t for t in f["tech"]}
+    assert tech["2210"]["accessions"] == 2 and tech["2210"]["separations"] == 0
+    assert f["rare_series"] == []            # the only 0993 row is a transfer in, not a first hire
+    assert f["rif"]["total"] == 1
+    b = render.bullets(f)
+    assert "- **Hires:** 2 took effect in September, up 1 from August." in "\n".join("- " + x for x in b)
+
+
+def test_transfer_codes_that_change_meaning_fail_loudly():
+    acc = acc_rows([(*VA, "2210", "X", "202609")], "TRANSFER IN - INDIVIDUAL TRANSFER")
+    assert facts.transfers(acc, "accession").tolist() == [True]
+    relabelled = acc.assign(accession_category="NEW HIRE - COMPETITIVE SERVICE APPOINTMENT")   # AA, another meaning
+    with pytest.raises(ValueError, match="transfer codes"):
+        facts.transfers(relabelled, "accession")
+    recoded = acc.assign(accession_category_code="AF")                       # a transfer under a new code
+    with pytest.raises(ValueError, match="transfer codes"):
+        facts.transfers(recoded, "accession")
+    sep = sep_rows([(*VA, "VHA", "TRANSFER OUT - MASS TRANSFER", "N", "202609", "0610")]).assign(separation_category_code="SZ")
+    with pytest.raises(ValueError, match="transfer codes"):
+        facts.transfers(sep, "separation")
+    with pytest.raises(KeyError):            # no code column: no silent guess from labels
+        facts.transfers(acc.drop(columns="accession_category_code"), "accession")
+
+
+def test_september_2026_without_transfers_reconciles_with_the_email_sent():
+    """The September 2026 email (posts/opm/2026-09-01.md) said 18,414 hires and 11,397 departures took effect in
+    September; 370 and 836 of those were transfers between agencies. Rows: 22,163 accessions = 21,717 hires + 446
+    transfers in; 14,350 separations = 13,241 departures + 1,109 transfers out (checked with DuckDB on the files)."""
+    import json
+    f = json.loads((FIX / "opm_202609_facts.json").read_text())
+    sent = (ROOT / "posts" / "opm" / "2026-09-01.md").read_text()
+    assert "**Hires:** 18,414 took effect" in sent and "**Departures:** 11,397 took effect" in sent
+    assert f["accessions"]["in_month"] + f["transfers"]["in_in_month"] == 18414
+    assert f["separations"]["in_month"] + f["transfers"]["out_in_month"] == 11397
+    assert (f["accessions"]["total"], f["transfers"]["in"], f["file_rows"]["accessions"]) == (21717, 446, 22163)
+    assert (f["separations"]["total"], f["transfers"]["out"], f["file_rows"]["separations"]) == (13241, 1109, 14350)
+    b = render.bullets(f, skip=render.lead_key(f))
+    assert b[0] == "**Hires:** 18,044 took effect in September, down 204 from August."
+    assert b[1] == "**Departures:** 10,561 took effect in September, up 750 from August."
+    # with transfers, Health and Human Services led (up 527 to 1,019); without them Treasury does (up 516 to 1,219)
+    assert b[2] == "**Biggest rise in hires:** the Treasury Department, up 516 to 1,219."
+    assert facts.repeats_alarm(f) == []      # repeats are measured against every row of the file
+
+
+def test_a_capped_list_says_how_many_were_left_out():
+    """2026-12-01 rule: when a cap cuts a list, the email says how many weren't shown, from the same variables. The
+    only list the email cuts is the first-hires series (render.RARE_SHOW); agencies, departure types and deferred
+    resignations show one leader ("Most hires", "Biggest rise", "the most at"), not a cut list."""
+    f = sample()
+    one = f["rare_series"][0]
+    for k in range(1, render.RARE_SHOW + 3):
+        f["rare_series"] = [dict(one, series=f"Series {i}") for i in range(k)]
+        line = next(x for x in render.bullets(f) if x.startswith("**First hires"))
+        shown = sum(f"Series {i} at" in line for i in range(k))
+        assert shown == min(k, render.RARE_SHOW)
+        if k > render.RARE_SHOW:
+            assert line.endswith(f", and {k - shown} more series.")
+        else:
+            assert "more series" not in line

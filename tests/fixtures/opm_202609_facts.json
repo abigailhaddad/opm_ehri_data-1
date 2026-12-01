@@ -1,19 +1,33 @@
 {
  "month": "202609",
  "prev_month": "202608",
+ "file_rows": {
+  "accessions": 22163,
+  "separations": 14350,
+  "prev_accessions": 20562,
+  "prev_separations": 12270
+ },
+ "transfers": {
+  "in": 446,
+  "out": 1109,
+  "in_in_month": 370,
+  "out_in_month": 836,
+  "prev_in": 347,
+  "prev_out": 864
+ },
  "accessions": {
-  "total": 22163,
-  "in_month": 18414,
-  "earlier": 3749,
-  "prev_total": 20562,
-  "prev_in_month": 18566
+  "total": 21717,
+  "in_month": 18044,
+  "earlier": 3673,
+  "prev_total": 20215,
+  "prev_in_month": 18248
  },
  "separations": {
-  "total": 14350,
-  "in_month": 11397,
-  "earlier": 2953,
-  "prev_total": 12270,
-  "prev_in_month": 10548
+  "total": 13241,
+  "in_month": 10561,
+  "earlier": 2680,
+  "prev_total": 11406,
+  "prev_in_month": 9811
  },
  "comparable": true,
  "separation_types": [
@@ -31,11 +45,6 @@
    "category": "TERMINATION (EXPIRED APPT/OTHER)",
    "label": "termination (expired appointment or other)",
    "n": 1864
-  },
-  {
-   "category": "TRANSFER OUT - INDIVIDUAL TRANSFER",
-   "label": "transfer to another agency",
-   "n": 1092
   },
   {
    "category": "OTHER SEPARATION",
@@ -56,11 +65,6 @@
    "category": "REDUCTION IN FORCE (RIF)",
    "label": "reduction in force",
    "n": 76
-  },
-  {
-   "category": "TRANSFER OUT - MASS TRANSFER",
-   "label": "mass transfer out",
-   "n": 17
   }
  ],
  "drp": {
@@ -100,69 +104,84 @@
    {
     "agency": "Department of Veterans Affairs",
     "agency_code": "VA",
-    "n": 4981
+    "n": 4923
    },
    {
     "agency": "Department of Homeland Security",
     "agency_code": "HS",
-    "n": 2365
+    "n": 2291
    },
    {
     "agency": "Department of Defense",
     "agency_code": "DD",
-    "n": 2183
+    "n": 2170
    }
   ],
   "most_separations": [
    {
     "agency": "Department of Veterans Affairs",
     "agency_code": "VA",
-    "n": 3335
+    "n": 3176
    },
    {
     "agency": "Department of Interior",
     "agency_code": "IN",
-    "n": 1808
+    "n": 1763
    },
    {
     "agency": "Department of Homeland Security",
     "agency_code": "HS",
-    "n": 1660
+    "n": 1467
    }
   ],
   "accessions_up": [
    {
-    "agency": "Department of Health and Human Services",
-    "agency_code": "HE",
-    "n": 1019,
-    "prev": 492,
-    "diff": 527
-   },
-   {
     "agency": "Department of Treasury",
     "agency_code": "TR",
-    "n": 1229,
-    "prev": 708,
-    "diff": 521
+    "n": 1219,
+    "prev": 703,
+    "diff": 516
+   },
+   {
+    "agency": "Department of Health and Human Services",
+    "agency_code": "HE",
+    "n": 978,
+    "prev": 468,
+    "diff": 510
    }
   ],
   "separations_up": [
    {
     "agency": "Department of Interior",
     "agency_code": "IN",
-    "n": 1808,
-    "prev": 733,
-    "diff": 1075
+    "n": 1763,
+    "prev": 690,
+    "diff": 1073
    },
    {
     "agency": "Department of Defense",
     "agency_code": "DD",
-    "n": 514,
-    "prev": 161,
-    "diff": 353
+    "n": 489,
+    "prev": 144,
+    "diff": 345
+   }
+  ],
+  "prev_most_accessions": [
+   {
+    "agency": "Department of Veterans Affairs",
+    "agency_code": "VA",
+    "n": 5088
+   }
+  ],
+  "prev_most_separations": [
+   {
+    "agency": "Department of Veterans Affairs",
+    "agency_code": "VA",
+    "n": 3465
    }
   ]
  },
+ "prev_top_separation_type": "quit",
  "repeats": {
   "accessions": 721,
   "separations": 460
@@ -171,26 +190,26 @@
   {
    "series_code": "2210",
    "series": "IT management (2210)",
-   "accessions": 730,
-   "separations": 391,
-   "prev_accessions": 691,
-   "prev_separations": 291
+   "accessions": 704,
+   "separations": 337,
+   "prev_accessions": 672,
+   "prev_separations": 256
   },
   {
    "series_code": "1550",
    "series": "computer science (1550)",
-   "accessions": 118,
-   "separations": 35,
+   "accessions": 117,
+   "separations": 34,
    "prev_accessions": 170,
-   "prev_separations": 17
+   "prev_separations": 15
   },
   {
    "series_code": "1560",
    "series": "data science (1560)",
-   "accessions": 46,
+   "accessions": 44,
    "separations": 6,
    "prev_accessions": 40,
-   "prev_separations": 6
+   "prev_separations": 4
   }
  ],
  "rare_series": [

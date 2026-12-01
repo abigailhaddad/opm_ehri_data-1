@@ -74,8 +74,9 @@ def model_facts(f: dict) -> dict:
                                  "effect in earlier months and were reported late."),
            "late_reporting_line_printed_below_your_text": render.late_line(f),
            "about_these_numbers_not_printed": render.caveat(f)}
-    for k, who in (("accessions", "people joining federal agencies (new hires and transfers in)"),
-                   ("separations", "people leaving federal agencies")):
+    for k, who in (("accessions", "people hired by federal agencies (OPM's new-hire categories; transfers in from "
+                                  "other agencies are left out)"),
+                   ("separations", "people leaving federal agencies (transfers out to other agencies are left out)")):
         x = f[k]
         d = {"what": who, "total_in_file": x["total"], f"took_effect_in_{data.month_name(f['month'])}": x["in_month"],
              "took_effect_earlier_reported_late": x["earlier"]}
@@ -87,6 +88,12 @@ def model_facts(f: dict) -> dict:
             d["change_in_took_effect_in_own_month"] = x["in_month"] - x["prev_in_month"]
         out[k] = d
     out["departures_by_type"] = [{"type": t["label"], "n": t["n"]} for t in f["separation_types"]]
+    if f.get("transfers"):
+        t = f["transfers"]
+        out["transfers_between_agencies_not_in_hires_or_departures"] = {
+            "in_total_in_file": t["in"], "out_total_in_file": t["out"],
+            f"in_took_effect_in_{data.month_name(f['month'])}": t["in_in_month"],
+            f"out_took_effect_in_{data.month_name(f['month'])}": t["out_in_month"]}
     if f.get("drp"):
         out["deferred_resignations"] = {k: v for k, v in f["drp"].items() if k != "top"}
         out["deferred_resignations"]["by_agency"] = [{"agency": a["agency"], "n": a["n"]} for a in f["drp"]["top"]]
@@ -268,6 +275,7 @@ def problems(op: Opening, f: dict) -> list[str]:
         if not re.match(r"^\*\*[^*]{2,40}:\*\* \S", b):
             out.append(f"bullet must start with a bold label and colon: {b[:40]!r}")
     file_totals = {f[k]["total"] for k in ("accessions", "separations")}
+    file_totals |= {v for k, v in (f.get("file_rows") or {}).items() if not k.startswith("prev_")}
     month = data.month_name(f["month"])
     diffs = _signed_diffs(mf)
     plain = _plain_numbers(mf)
