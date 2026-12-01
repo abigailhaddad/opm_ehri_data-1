@@ -18,7 +18,22 @@ repeat_alarm_share: 0.20
 text:
   example_prefix: "[Example] "            # example drafts and test copies
   tag: EHRI data releases
-  subject: "OPM's {month} workforce data is out"
+  # 2026-11-30: no date or month in the subject (the owner: no "week of November 23–29, 2026" in any subject; the
+  # email's date and the hub show it). The subject is the tag and a short version of the lead's change, with the
+  # lead's one number, written by code (render.subject), at most render.SUBJECT_MAX_CHARS characters. A subject
+  # with an agency that is too long drops "the" and puts the agency first (subject_measures *_at_compact), then drops
+  # "Department" from the end of its name, then cuts the name at a word.
+  subject: "{tag}: {what} {direction} {diff}"
+  subject_no_lead: "{tag}: OPM's new workforce data is out"   # no comparison, or no large change
+  subject_measures:   # the lead's measures (measures:, keyed the same), in fewer words
+    hires_in_month: hires
+    departures_in_month: departures
+    deferred_resignations: deferred resignations
+    reductions_in_force: reductions in force
+    hires_at: "hires at {agency}"
+    departures_at: "departures at {agency}"
+    hires_at_compact: "{agency} hires"
+    departures_at_compact: "{agency} departures"
   headings:   # render.body: why each is used is in its comment there
     biggest_change: Biggest change     # over the code-written lead, when it names a change
     top_written: Top item              # over Claude's lead (--llm)

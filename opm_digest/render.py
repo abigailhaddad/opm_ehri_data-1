@@ -62,9 +62,50 @@ def series_name(s: str) -> str:
     return re.sub(r"\s*\(\d{4}\)$", "", s)
 
 
+SUBJECT_MAX_CHARS = 70   # as federal-ja-documents' subjects
+# Words a shortened name should not end on (federal-ja-documents render._DANGLING).
+_DANGLING = frozenset("a an and or of the for on in to at by with under after from as its their while amid up down".split())
+
+
+def shorten(s: str, k: int) -> str:
+    """s cut at a word boundary to at most k characters, ending in an ellipsis, without a dangling small word or
+    punctuation at the cut (federal-ja-documents render._shorten)."""
+    if len(s) <= k:
+        return s
+    words = s[: k - 1].rsplit(" ", 1)[0].split(" ")
+    while len(words) > 1 and (words[-1].lower().strip(",;:-") in _DANGLING or not words[-1].strip(",;:-")):
+        words.pop()
+    return " ".join(words).rstrip(",;:-–— ") + "…"
+
+
 def subject(f: dict) -> str:
-    m = data.month_label(f["month"])
-    return T["subject"].format(month=m)
+    """'<tag>: deferred resignations up 1,096' (2026-11-30): the tag and the code-written lead's change in a few
+    words, with the lead's one number; no date or month. An agency change that does not fit SUBJECT_MAX_CHARS puts
+    the agency first without "the" ('Treasury Department hires up 521'), then also without "Department" ('Health and
+    Human Services hires up 527'), then cuts its name at a word, so the number stays. No lead: subject_no_lead."""
+    k, _, a, b = _lead_pick(f)
+    if k is None:
+        return T["subject_no_lead"].format(tag=T["tag"])
+    sm = T["subject_measures"]
+    words = {"tag": T["tag"], "direction": T["up"] if a > b else T["down"], "diff": n(abs(a - b))}
+    kind = {"in_month_hires": "hires_in_month", "in_month_departures": "departures_in_month",
+            "drp": "deferred_resignations", "rif": "reductions_in_force"}.get(k)
+    if kind:
+        return T["subject"].format(what=sm[kind], **words)
+    i = int(re.sub(r"\D", "", k))
+    hires = k.startswith("rise_hires")
+    agency = (f["agencies"]["accessions_up" if hires else "separations_up"])[i]["agency"]
+    s = T["subject"].format(what=sm["hires_at" if hires else "departures_at"].format(agency=the(agency)), **words)
+    if len(s) <= SUBJECT_MAX_CHARS:
+        return s
+    name = the(agency)[4:] if the(agency).startswith("the ") else the(agency)
+    compact = sm["hires_at_compact" if hires else "departures_at_compact"]
+    for name in dict.fromkeys((name, re.sub(r" Department$", "", name))):   # then without the() style's "Department"
+        s = T["subject"].format(what=compact.format(agency=name), **words)
+        if len(s) <= SUBJECT_MAX_CHARS:
+            return s
+    room = SUBJECT_MAX_CHARS - (len(s) - len(name))
+    return T["subject"].format(what=compact.format(agency=shorten(name, max(room, 2))), **words)
 
 
 LEAD_MIN_DIFF = 100   # a lead change must move at least this many people (no "RIFs tripled, 2 to 6")
