@@ -54,6 +54,11 @@ def test_a_scheduled_dispatch_acts_as_the_scheduled_run():
     assert WF_PATH.read_text().count("event_name") == 1
 
 
+def test_only_the_worker_starts_the_daily_runs():
+    # GitHub's schedule ran hours late and only added a second, late run; the newsletter-cron Worker is the only clock.
+    assert set(WF[True]) == {"workflow_dispatch"}
+
+
 # The old sender: Impact-Map's daily_check.yml step ran send_email.py, which POSTed every new release to Buttondown
 # as about_to_send with no tag filter, so it went to every subscriber of every topic. It was removed; a fork sync
 # that brings it back fails here, in the test step that runs before opm_digest.yml builds an email.

@@ -1,15 +1,13 @@
 # The "EHRI data releases" topic of the Federal Data Stories newsletter (opm_digest/).
 #
-# Scheduled daily at 16:30 UTC, plus 22:30 UTC on days 1-10 (OPM's monthly drop usually lands early in the month,
-# at varying hours; Impact-Map's daily_check copies it to Hugging Face). A run does nothing unless the newest month
+# The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts it with a dispatch, scheduled: true, daily
+# at 11:30 am ET, plus 5:30 pm ET on days 1-10 (OPM's monthly drop usually lands early in the month, at varying
+# hours; Impact-Map's daily_check copies it to Hugging Face). A run does nothing unless the newest month
 # on the mirror with both accessions and separations files is newer than every month in posts/opm/ and reached the
 # mirror in the past 10 days. If it is newer than the last post but older than that (a missed release), the run
 # fails with a message, so the notify job below opens an issue (before the first post, an old release is skipped
 # quietly). A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a
 # Buttondown draft.
-#
-# The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts both scheduled runs on time with a dispatch,
-# scheduled: true, which acts exactly as the scheduled run.
 #
 # Other manual runs never send: dry-run writes out/ (uploaded as a run artifact); draft saves a draft; example saves a
 # draft labelled [Example] (edition <month>-example) and emails a test copy to the PREVIEW_TO secret only.
@@ -19,9 +17,6 @@
 name: EHRI data releases email
 
 on:
-  schedule:
-    - cron: "30 16 * * *"
-    - cron: "30 22 1-10 * *"
   workflow_dispatch:
     inputs:
       month:
@@ -80,7 +75,7 @@ jobs:
           scheduled: ${{ inputs.scheduled }}
           preview-to: ${{ secrets.PREVIEW_TO }}
       - name: Open an issue if a file repeats the previous month's at a processing-error scale
-        # Scheduled runs only, and the Worker's scheduled: true dispatch (manual and example runs just print it); one issue per month.
+        # Scheduled runs only: the Worker's scheduled: true dispatch (manual and example runs just print it); one issue per month.
         if: github.event_name == 'schedule' || inputs.scheduled
         env:
           GH_TOKEN: ${{ github.token }}
