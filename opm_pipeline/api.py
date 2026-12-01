@@ -42,12 +42,17 @@ def list_files(dataset: str, *, current: bool = True, timeout: float = 60.0) -> 
     Each record looks like:
       {"filename": "accessions_202605_1", "publishDate": "2026-06-30T16:41:47.880Z",
        "version": 1, "current": true, "month": "05", "year": "2026"}
+
+    A 200 whose body is not a list (an error object, a changed shape) raises: it used to read as an empty list, so
+    one dataset could drop out of a run with only the all-datasets-empty check in run_daily to catch it.
     """
     params = {"current": "true"} if current else {}
     r = httpx.get(f"{API_BASE}/{dataset}", params=params, timeout=timeout)
     r.raise_for_status()
     data = r.json()
-    return data if isinstance(data, list) else []
+    if not isinstance(data, list):
+        raise ValueError(f"OPM API {API_BASE}/{dataset} returned {type(data).__name__}, not a list of files")
+    return data
 
 
 def _ym_int(year: str, month: str) -> int:
@@ -72,7 +77,10 @@ def get_site_manifest(data_types: list[str], start_date: str, end_date: str) -> 
     site_manifest: dict[str, dict] = {}
     for data_type in data_types:
         dataset = data_type.lower()
-        for rec in list_files(dataset, current=True):
+        recs = list_files(dataset, current=True)
+        if not recs:   # each dataset lists 209-261 current files (2026-12-01); none is a broken answer, not news
+            raise ValueError(f"OPM API listed no current {dataset} files")
+        for rec in recs:
             year, month = rec["year"], rec["month"]
             if not (start_ym <= _ym_int(year, month) <= end_ym):
                 continue
