@@ -148,9 +148,10 @@ def rare_series(acc: pd.DataFrame, history: dict[str, set[str]], names: dict) ->
 def compute(month: str, acc: pd.DataFrame, sep: pd.DataFrame, prev_month: str,
             prev_acc: pd.DataFrame | None, prev_sep: pd.DataFrame | None,
             emp: int | None = None, prev_emp: int | None = None,
-            history: dict[str, set[str]] | None = None) -> dict:
+            history: dict[str, set[str]] | None = None, quirks: dict | None = None) -> dict:
     """All facts for one release. prev_* are the previous month's first-report files (None when there isn't a fair
-    comparison); history maps each earlier month to the set of series codes in its accessions file."""
+    comparison); history maps each earlier month to the set of series codes in its accessions file; quirks is
+    quirks.compare() of the two months' employment files (None when there is no fair comparison)."""
     names = agency_names(acc, sep, prev_acc, prev_sep)
     f: dict = {"month": month, "prev_month": prev_month}
     # every row of each file: the repeat check and the deferred-resignation and RIF counts use these
@@ -221,6 +222,8 @@ def compute(month: str, acc: pd.DataFrame, sep: pd.DataFrame, prev_month: str,
             row["prev_separations"] = int((prev_sep["occupational_series_code"] == code).sum())
         f["tech"].append(row)
     f["rare_series"] = rare_series(acc, history or {}, names)
+    if quirks is not None:
+        f["quirks"] = quirks
     if emp is not None:
         f["employment"] = {"total": emp}
         if prev_emp is not None:

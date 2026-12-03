@@ -9,6 +9,22 @@
 # largest normal month; a duplication on the scale of ~10,000 rows in a ~20,000-row file would be ~50%.
 repeat_alarm_share: 0.20
 
+# quirks: thresholds for the "Data quirks" section (opm_digest/quirks.py): oddities in the employment file against the
+# previous month's first report. PROVISIONAL until calibrated on the mirror's history (see the note added below).
+quirks:
+  max_labels: 500            # a column with more distinct values than this has no label check (dates, pay, places)
+  invalid_min_rise: 1000     # rows more than last month that say INVALID in one column
+  invalid_unit_min_rise: 300 # same, for one INVALID unit
+  vocab_min_rows: 1000       # a label with at least this many rows that is gone, or new
+  vocab_skip_columns: [bargaining_unit, bargaining_unit_code]   # free-text local union names: hundreds change every month
+  swing_min_rows: 1000       # a unit whose row count moved by at least this many rows...
+  swing_min_share: 0.25      # ...and at least this share of its size last month
+  swing_skip_units: [[DD, DD16]]   # [agency code, unit code]: DoD Education Activity, whose school-year staff swing by thousands each year
+  recode_share: 0.5          # other units in the agency moved the other way by this share of the move: a recoding
+  dup_min_rows: 200          # a unit needs this many rows to be checked for repeated rows
+  dup_min_share: 0.25        # share of its rows identical to another row of the file...
+  dup_min_jump: 0.15         # ...and at least this many points more than last month
+
 # text: every word of the email that code writes (the opt-in Claude opening is checked in opening.py). {placeholders}
 # are filled by opm_digest/render.py; numbers come in already formatted. Grammar helpers ("and" lists, "the" before
 # agency names) stay in render.py.
@@ -38,6 +54,7 @@ text:
     biggest_change: Biggest change     # over the code-written lead, when it names a change
     top_written: Top item              # over Claude's lead (--llm)
     numbers: The month's numbers       # over the code-written bullets
+    quirks: Data quirks                # over the bullets about odd things in OPM's employment file (render.quirk_bullets)
     more_written: More this month      # over Claude's bullets (--llm)
   lead: "The biggest change in OPM's {month} data: {what}, {direction} {diff} from {prev}."   # one number
   lead_no_comparison: "OPM's {month} data is out. The mirror has no first report for {prev}, so there are no comparisons this month."
@@ -72,6 +89,21 @@ text:
   rif_largest: " The largest group was at {agency} ({n})."
   headcount: "**Headcount:** {n} employees"
   change: ", {move}"
+  # Data quirks (opm_digest/quirks.py, render.quirk_bullets): only printed when the check finds something. {column} is
+  # OPM's column name with spaces; {gone} and {new} are OPM's labels cut at the first " - " or ". " and in plain case.
+  quirks_intro: "Things that look off in OPM's {month} employment file, compared with {prev}'s:"
+  quirk_invalid: "**INVALID values:** OPM marks more rows INVALID than in {prev}'s file, in {items}."
+  quirk_invalid_item: "{column} ({n} rows, {share}, up from {prev_n})"
+  quirk_invalid_unit: "**An INVALID unit:** {n} rows at {agency} belong to a unit OPM calls INVALID (`{code}`); there were {prev_n} in {prev}'s file."
+  quirk_vocab_both: "**Labels changed:** OPM's {column} no longer uses {gone} ({gone_n} rows in {prev}'s file) and now uses {new} ({new_n} rows), so counts by {column} do not compare with {prev}'s."
+  quirk_vocab_gone: "**A label is gone:** OPM's {column} no longer uses {gone} ({gone_n} rows in {prev}'s file), so counts by {column} do not compare with {prev}'s."
+  quirk_vocab_new: "**A new label:** OPM's {column} now uses {new} ({new_n} rows), which {prev}'s file did not have, so counts by {column} do not compare with {prev}'s."
+  quirk_label_more: "{n} more"
+  quirk_swing_recoded: "**Units that moved around within {agency}:** {moves}. They roughly cancel out, which looks like OPM recoding units, not people joining or leaving."
+  quirk_swing_single: "**A large change in one unit:** {unit} at {agency} went from {prev} rows to {n}, with no matching drop elsewhere in the agency."
+  quirk_move: "{unit} {change} ({prev} to {n})"
+  quirk_dup: "**Repeated rows:** {share} of the rows at {unit} ({agency}) are exact copies of other rows in the file, up from {prev_share} in {prev}'s. The files have no person identifier, so some may be real look-alikes."
+  quirk_more: "And {n} more things that look off."
   tech: "**Tech jobs:**"
   tech_line: "{series}: {hires} ({hires_change}), {departures} ({departures_change})"
   tech_line_no_comparison: "{series}: {hires}, {departures}"
