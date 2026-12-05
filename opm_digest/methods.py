@@ -35,6 +35,9 @@ categories. OPM files some moves between agencies as new hires (from an excepted
 type of service), so not every hire is new to federal service \
 ([FedScope data definitions](https://web.archive.org/web/20250615085311/https://www.fedscope.opm.gov/datadefn/DataDefinitions.pdf), \
 [facts.py]({CODE}facts.py))
+- Employment file checks: the file is compared with the previous month's for values OPM marks INVALID, renamed \
+categories, units that gain or lose many rows, and rows that repeat within a file; the section appears only when \
+something is found ([quirks.py]({CODE}quirks.py), [config/opm.yaml]({REPO}/blob/main/config/opm.yaml))
 - Selection: what the opening and bullets show ([render.py]({CODE}render.py))
 - Caveat: some rows repeat across monthly files, and every row is counted; the email flags repeats only when the \
 share is unusually large ([facts.py]({CODE}facts.py), [config/opm.yaml]({REPO}/blob/main/config/opm.yaml))

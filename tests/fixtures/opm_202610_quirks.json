@@ -1,0 +1,117 @@
+{
+ "rows": 2020602,
+ "prev_rows": 2017021,
+ "invalid": [
+  {
+   "column": "appointment_type",
+   "n": 66976,
+   "prev_n": 28344,
+   "share": 0.033146557313117574,
+   "prev_share": 0.014052406990308975
+  },
+  {
+   "column": "tenure",
+   "n": 67231,
+   "prev_n": 29159,
+   "share": 0.03327275732677687,
+   "prev_share": 0.014456468227152816
+  },
+  {
+   "column": "bargaining_unit",
+   "n": 5258,
+   "prev_n": 2282,
+   "share": 0.00260219479145324,
+   "prev_share": 0.0011313714631627533
+  },
+  {
+   "column": "position_occupied",
+   "n": 1823,
+   "prev_n": 347,
+   "share": 0.000902206372160376,
+   "prev_share": 0.00017203588857032226
+  }
+ ],
+ "invalid_units": [
+  {
+   "agency_code": "AR",
+   "agency": "DEPARTMENT OF THE ARMY",
+   "unit_code": "AR**",
+   "n": 1054,
+   "prev_n": 0
+  }
+ ],
+ "vocab": [
+  {
+   "column": "tenure",
+   "gone": [
+    {
+     "label": "TENURE GROUP 1 - CAREER OR SERVING AN APPOINTMENT CARRYING NO RESTRICTION OR CONDITION",
+     "n": 1137332
+    },
+    {
+     "label": "TENURE GROUP 2 - CAREER-CONDITIONAL OR OTHER APPT THAT IS CONDITIONAL OR REQUIRES PROBATIONARY OR TRIAL PERIOD",
+     "n": 152249
+    },
+    {
+     "label": "TENURE GROUP 3 - TAPER/TERM OR PROVISIONAL OR APPTS W/OUT TIME LIMIT BUT NOT ACTUALLY OR POTENTIALLY PERMANENT",
+     "n": 36200
+    },
+    {
+     "label": "NO TENURE GROUP - EMPLOYEES (E.G., TEMPORARIES OR SES) NOT IN TENURE GROUPS 1, 2, OR 3 FOR RIF PURPOSES",
+     "n": 33131
+    }
+   ],
+   "n_gone": 4,
+   "gone_rows": 1358912,
+   "new": [],
+   "n_new": 0,
+   "new_rows": 0,
+   "rows_affected": 1358912
+  }
+ ],
+ "swings": [
+  {
+   "agency_code": "AR",
+   "agency": "DEPARTMENT OF THE ARMY",
+   "recoded": true,
+   "n_units": 3,
+   "units": [
+    {
+     "agency_code": "AR",
+     "agency": "DEPARTMENT OF THE ARMY",
+     "unit_code": "ARXC",
+     "unit": "U.S. ARMY SUSTAINMENT COMMAND",
+     "n": 7028,
+     "prev": 3870,
+     "diff": 3158,
+     "offset": 5511,
+     "recoded": true
+    },
+    {
+     "agency_code": "AR",
+     "agency": "DEPARTMENT OF THE ARMY",
+     "unit_code": "ARXQ",
+     "unit": "U.S. ARMY JOINT MUNITIONS COMMAND",
+     "n": 504,
+     "prev": 3492,
+     "diff": -2988,
+     "offset": 6857,
+     "recoded": true
+    },
+    {
+     "agency_code": "AR",
+     "agency": "DEPARTMENT OF THE ARMY",
+     "unit_code": "ARAP",
+     "unit": "U. S. MILITARY ENTRANCE PROCESSING COMMAND",
+     "n": 0,
+     "prev": 2082,
+     "diff": -2082,
+     "offset": 6857,
+     "recoded": true
+    }
+   ],
+   "size": 8228
+  }
+ ],
+ "dups": []
+}

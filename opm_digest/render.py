@@ -8,10 +8,12 @@ from topic_mail import footer, how_url
 
 from . import data
 from .facts import TEXT
+from .facts import label as facts_label
 from .methods import REPO, SLUG
 
 T = TEXT   # every word of the email: the text: section of config/opm.yaml
 PLURAL = {words[0]: tuple(words) for words in T["separation_types"].values()}   # label -> (singular, plural)
+SHOW = 3        # items of each kind in the data quirks section; the rest are counted
 RARE_SHOW = 3   # series named in the first-hires bullet; the rest are counted ("and N more series")
 
 
@@ -254,6 +256,60 @@ def bullets(f: dict, skip: str | None = None) -> list[str]:
     return out
 
 
+def pct(x: float) -> str:
+    return f"{x:.1%}"
+
+
+def short_label(s: str) -> str:
+    """OPM's long category label cut at its first ' - ' or '. ' and in plain case: 'TENURE GROUP 1 - CAREER OR ...' ->
+    'Tenure Group 1'; 'SUBGROUP 1. COMPETITIVE SERVICE - ...' -> 'Subgroup 1'."""
+    return facts_label(re.split(r" - |\. ", s.strip(), maxsplit=1)[0].rstrip(".")) or "(blank)"
+
+
+def _labels(items: list[dict], total: int) -> str:
+    return and_list([short_label(x["label"]) for x in items]
+                    + ([T["quirk_label_more"].format(n=total - len(items))] if total > len(items) else []))
+
+
+def quirk_bullets(f: dict) -> list[str]:
+    """One bullet per oddity quirks.compare() found in the employment file, most important kinds first; none when the
+    file looks like last month's. Every number is read from f["quirks"]."""
+    q = f.get("quirks")
+    if not q:
+        return []
+    pm = data.month_name(f["prev_month"])
+    out = []
+    if q["invalid"]:   # one bullet: appointment type and tenure, for one, are the same problem
+        items = [T["quirk_invalid_item"].format(column=x["column"].replace("_", " "), n=n(x["n"]), share=pct(x["share"]),
+                                                prev_n=n(x["prev_n"])) for x in q["invalid"][:SHOW]]
+        items += [T["quirk_label_more"].format(n=len(q["invalid"]) - SHOW)] if len(q["invalid"]) > SHOW else []
+        out.append(T["quirk_invalid"].format(items=and_list(items), prev=pm))
+    for x in q["invalid_units"][:SHOW]:
+        out.append(T["quirk_invalid_unit"].format(agency=the(facts_label(x["agency"])), n=n(x["n"]), code=x["unit_code"],
+                                                  prev_n=n(x["prev_n"]), prev=pm))
+    for x in q["vocab"][:SHOW]:
+        words = {"column": x["column"].replace("_", " "), "prev": pm}
+        if x["gone"]:
+            words.update(gone=_labels(x["gone"], x["n_gone"]), gone_n=n(x["gone_rows"]))
+        if x["new"]:
+            words.update(new=_labels(x["new"], x["n_new"]), new_n=n(x["new_rows"]))
+        out.append(T["quirk_vocab_both" if x["gone"] and x["new"] else "quirk_vocab_gone" if x["gone"] else "quirk_vocab_new"].format(**words))
+    for g in q["swings"][:SHOW]:
+        agency = the(facts_label(g["agency"]))
+        if g["recoded"]:
+            moves = and_list([T["quirk_move"].format(unit=facts_label(u["unit"]), change=T["up"] if u["diff"] > 0 else T["down"],
+                                                     prev=n(u["prev"]), n=n(u["n"])) for u in g["units"]])
+            out.append(T["quirk_swing_recoded"].format(agency=agency, moves=moves))
+        else:
+            u = g["units"][0]
+            out.append(T["quirk_swing_single"].format(unit=facts_label(u["unit"]), agency=agency, prev=n(u["prev"]), n=n(u["n"])))
+    for x in q["dups"][:SHOW]:
+        out.append(T["quirk_dup"].format(share=pct(x["share"]), unit=facts_label(x["unit"]), agency=the(facts_label(x["agency"])),
+                                         prev_share=pct(x["prev_share"]), prev=pm))
+    hidden = sum(max(len(q[k]) - SHOW, 0) for k in ("invalid_units", "vocab", "swings", "dups"))
+    return out + ([T["quirk_more"].format(n=n(hidden))] if hidden else [])
+
+
 def _hires(k: int) -> str:
     return (T["hire_one"] if k == 1 else T["hire_many"]).format(n=n(k))
 
@@ -335,6 +391,10 @@ def body(f: dict, paths: dict, issue: dict | None, opening: dict | None = None) 
     out = ([f"## {head}", ""] if head else []) + [top, ""]
     out += [f"## {H['more_written'] if opening else H['numbers']}", ""]
     out += [f"- {b}" for b in items] + ["", late_line(f), ""]
+    quirks = quirk_bullets(f)
+    if quirks:   # only when the employment file has something odd; a heading and one line before the bullets
+        out += [f"## {H['quirks']}", "", T["quirks_intro"].format(month=data.month_label(f["month"]), prev=data.month_name(f["prev_month"])), ""]
+        out += [f"- {b}" for b in quirks] + [""]
     note = unusual(f)
     if note:
         out += [note, ""]
