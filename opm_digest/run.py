@@ -27,7 +27,7 @@ from pathlib import Path
 import pandas as pd
 import pyarrow.parquet as pq
 
-from topic_mail import posts, quiet_exit
+from topic_mail import HELD_EXIT, HeldSend, LLMCheck, posts, quiet_exit
 
 from . import data, facts, opening, quirks, render
 from .methods import SLUG
@@ -48,7 +48,7 @@ def load(p: str | None, cache: Path, columns=None) -> pd.DataFrame | None:
     return pd.read_parquet(data.download(p, cache), columns=columns) if p else None
 
 
-def build(month: str, files: dict, cache: Path, use_llm: bool) -> dict:
+def build(month: str, files: dict, cache: Path, use_llm: bool, llm: LLMCheck | None = None) -> dict:
     prev = data.prev_month(month)
     paths = {"accessions": data.first(files, "accessions", month),
              "separations": data.first(files, "separations", month),
@@ -77,7 +77,11 @@ def build(month: str, files: dict, cache: Path, use_llm: bool) -> dict:
                       .str.strip().dropna()) for m, p in hist_paths.items()}
     f = facts.compute(month, acc, sep, prev, pacc, psep, emp, pemp, history, found)
     f["file_versions"] = sorted({int(data.FILE_RE.match(paths[k]).group(3)) for k in ("accessions", "separations")})
-    issue = data.release_issue(month, os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
+    issue = None
+    try:
+        issue = data.release_issue(month, os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
+    except data.IssueLookupError as exc:   # None means "no issue yet"; a failed lookup holds a send instead
+        (llm or LLMCheck(env=None)).source_down("GitHub release-issue lookup", exc)
     op = opening.write(f) if use_llm else {"status": "skipped", "problems": ["off (pass --llm)"], "attempts": []}
     kept = op if op["status"] == "kept" else None
     body = render.body(f, paths, issue, kept)
@@ -136,7 +140,8 @@ def main(argv=None) -> int:
         ap.error(f"refusing to send {month}: only the newest release ({newest}), unsent, is ever sent (and without "
                  f"--month only when under {MAX_AGE_DAYS} days old)")
 
-    e = build(month, files, a.cache, use_llm=a.llm)
+    llm = LLMCheck(env=None)   # no key needed for the code-written email; it records sources that couldn't be read
+    e = build(month, files, a.cache, use_llm=a.llm, llm=llm)
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{month}_facts.json").write_text(json.dumps(e["facts"], indent=1, default=str))
     (a.out / f"{month}_opening.json").write_text(json.dumps(e["opening"], indent=1, default=str))
@@ -155,7 +160,12 @@ def main(argv=None) -> int:
         from topic_mail import send
         subject = (facts.TEXT["example_prefix"] if a.example else "") + e["subject"]
         edition = e["edition"] + ("-example" if a.example else "")
-        r = send(TOPIC, subject[:250], e["body"], edition=edition, mode=a.mode, preview_to=a.preview_to or None)
+        try:
+            r = send(TOPIC, subject[:250], e["body"], edition=edition, mode=a.mode, preview_to=a.preview_to or None,
+                     llm=llm)
+        except HeldSend as held:   # the draft is saved; the failed run is the alert, and the next daily run retries
+            log({"HELD": held.problems})
+            return HELD_EXIT
         log({"topic": TOPIC, "edition": edition, **{x: r.get(x) for x in ("action", "id", "status")}})
         if a.mode == "send" and not a.example and posts.was_sent(r):
             s_subject, s_body, s_at = posts.sent_copy(r, e["subject"], e["body"])   # what Buttondown has, on a rerun

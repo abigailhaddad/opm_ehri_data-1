@@ -128,9 +128,14 @@ def download(p: str, cache: Path) -> Path:
     return Path(hf_hub_download(HF_REPO, p, repo_type="dataset", local_dir=str(cache)))
 
 
+class IssueLookupError(RuntimeError):
+    """GitHub couldn't be asked for the release issue (network error or a non-200 answer)."""
+
+
 def release_issue(yyyymm: str, token: str | None = None) -> dict | None:
     """Impact-Map's "EHRI Data Update" issue that lists this month's accessions v1 file under **New months**
-    (the earliest, if several). None if there isn't one yet or GitHub can't be reached."""
+    (the earliest, if several). None only when GitHub was read and has no such issue yet; raises IssueLookupError
+    when GitHub can't be read, so a failed lookup is never mistaken for 'no issue'."""
     want = f"accessions/accessions_{yyyymm}_v1.parquet"
     h = {"Accept": "application/vnd.github+json", "User-Agent": "opm-digest"}
     if token:
@@ -142,7 +147,7 @@ def release_issue(yyyymm: str, token: str | None = None) -> dict | None:
         for _ in range(10):
             r = requests.get(url, headers=h, params=params, timeout=30)
             if r.status_code != 200:
-                return None
+                raise IssueLookupError(f"GitHub answered {r.status_code} for {url}")
             for i in r.json():
                 if "pull_request" in i or not str(i.get("title", "")).startswith("EHRI Data Update"):
                     continue
@@ -154,6 +159,6 @@ def release_issue(yyyymm: str, token: str | None = None) -> dict | None:
             if not nxt:
                 break
             url, params = nxt, None
-    except requests.RequestException:
-        return None
+    except requests.RequestException as exc:
+        raise IssueLookupError(f"{type(exc).__name__}: {exc}") from exc
     return min(found, key=lambda x: x["created_at"]) if found else None
