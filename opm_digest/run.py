@@ -9,7 +9,8 @@ the past MAX_AGE_DAYS days. When it is newer than the last posted month but olde
 the run exits MISSED_EXIT with a message saying so (the workflow's notify job opens an issue), until someone sends it
 with --month <that month> --mode send or a newer release arrives. Before the first post there is nothing to have
 missed, so an old release is skipped quietly (exit 0); the topic starts with the next fresh release, or with an
-explicit --month send. mode=send is refused for an --example, a --month that isn't the newest release, a month
+explicit --month send. A scheduled run also fails (exit 3) when the mirror itself looks stopped: the month after the
+newest one is overdue by data.mirror_overdue's rule (the daily_check that feeds the mirror is not this repo's). mode=send is refused for an --example, a --month that isn't the newest release, a month
 already posted, and (without --month) an old release; an explicit --month of the newest unposted release may be
 sent whatever its age. --mode dry-run writes out/ only; draft saves a checked Buttondown draft; send sends to the
 topic's subscribers. The written lead needs ANTHROPIC_API_KEY; it is off unless --llm is passed; the code-written email is the default.
@@ -26,7 +27,7 @@ from pathlib import Path
 import pandas as pd
 import pyarrow.parquet as pq
 
-from topic_mail import posts
+from topic_mail import posts, quiet_exit
 
 from . import data, facts, opening, quirks, render
 from .methods import SLUG
@@ -103,17 +104,20 @@ def main(argv=None) -> int:
     files = data.list_files()
     newest = data.newest_release(files)
     month = a.month or newest
+    # "Nothing to do" is only true while the mirror is still being fed: a stopped mirror looks the same (data.mirror_overdue).
+    overdue = None if a.month else data.mirror_overdue(newest, dt.datetime.now(dt.timezone.utc).date())
+    problems = [overdue] if overdue else []
     if not month or ("accessions", month) not in files or ("separations", month) not in files:
-        log({"no_release": month})
-        return 0 if not a.month else 1
+        log({"no_release": month, "problems": problems})
+        return quiet_exit(problems, TOPIC) if not a.month else 1
     posted = [w[:4] + w[5:7] for w in posts.posted_weeks(a.root, SLUG, monthly=True)]   # YYYYMM of each month sent
     is_posted = month in posted or bool(posted and month <= posted[-1])
     up = data.uploaded_at([data.first(files, "accessions", month), data.first(files, "separations", month)])
     age = (dt.datetime.now(dt.timezone.utc) - up).days if up else None
     log({"newest_release": newest, "month": month, "posted": posted[-3:], "uploaded": up, "age_days": age})
     if not a.month and is_posted:
-        log({"nothing_to_do": f"{month} already posted"})
-        return 0
+        log({"nothing_to_do": f"{month} already posted", "problems": problems})
+        return quiet_exit(problems, TOPIC)
     stale = age is None or age > MAX_AGE_DAYS
     if not a.month and stale:
         when = "an unknown number of" if age is None else age
@@ -125,8 +129,9 @@ def main(argv=None) -> int:
             print(msg, file=sys.stderr)
             return MISSED_EXIT
         log({"nothing_to_do": f"{month} reached the mirror {when} days ago (over {MAX_AGE_DAYS}) and nothing has "
-                              "been posted yet; the first email goes with the next release (or an explicit --month)"})
-        return 0
+                              "been posted yet; the first email goes with the next release (or an explicit --month)",
+                              "problems": problems})
+        return quiet_exit(problems, TOPIC)
     if a.mode == "send" and ((a.month and a.month != newest) or is_posted or (not a.month and stale)):
         ap.error(f"refusing to send {month}: only the newest release ({newest}), unsent, is ever sent (and without "
                  f"--month only when under {MAX_AGE_DAYS} days old)")
@@ -153,7 +158,8 @@ def main(argv=None) -> int:
         r = send(TOPIC, subject[:250], e["body"], edition=edition, mode=a.mode, preview_to=a.preview_to or None)
         log({"topic": TOPIC, "edition": edition, **{x: r.get(x) for x in ("action", "id", "status")}})
         if a.mode == "send" and not a.example and posts.was_sent(r):
-            p = posts.write_post(a.root, TOPIC, SLUG, e["edition"], e["subject"], e["body"])
+            s_subject, s_body, s_at = posts.sent_copy(r, e["subject"], e["body"])   # what Buttondown has, on a rerun
+            p = posts.write_post(a.root, TOPIC, SLUG, e["edition"], s_subject, s_body, sent_at=s_at)
             log({"post": str(p)})
     return 0
 

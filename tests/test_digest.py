@@ -255,6 +255,7 @@ FILES = data.parse_files(["accessions/accessions_202609_v1.parquet", "separation
 
 def guard(monkeypatch, tmp_path, age_days, built):
     monkeypatch.setattr(data, "list_files", lambda: FILES)
+    monkeypatch.setattr(data, "mirror_overdue", lambda newest, today: None)   # the fixed months here would age out
     monkeypatch.setattr(data, "uploaded_at",
                         lambda paths: dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=age_days))
     monkeypatch.setattr(run, "build", lambda *a, **k: built.append(a[0]) or (_ for _ in ()).throw(SystemExit(99)))
@@ -317,6 +318,67 @@ def test_missed_release_fails_loudly_once_posts_exist(monkeypatch, tmp_path, cap
     assert built == []
     # before the first post there is nothing to have missed: quiet, exit 0
     assert run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")]) == 0
+
+
+@pytest.mark.parametrize("newest,today,overdue", [
+    # real arrivals: 202610 reached the mirror 2026-12-03, 202609 on 2026-11-04, 202608 on 2026-10-07 (lag 32-36 days)
+    ("202610", dt.date(2026, 12, 5), False),
+    ("202609", dt.date(2026, 12, 3), False),    # the day 202610 actually arrived
+    ("202609", dt.date(2026, 12, 20), False),   # 202610 due Oct 31 + 50 days = Dec 20: the last good day
+    ("202609", dt.date(2026, 12, 21), True),
+    ("202610", dt.date(2027, 1, 19), False),    # across the year: 202611 due Nov 30 + 50 = Jan 19
+    ("202610", dt.date(2027, 1, 20), True),
+    ("202611", dt.date(2027, 2, 19), False),    # 202612 due Dec 31 + 50 = Feb 19
+    ("202611", dt.date(2027, 2, 20), True),
+    (None, dt.date(2026, 12, 5), True),
+])
+def test_mirror_overdue(newest, today, overdue):
+    got = data.mirror_overdue(newest, today)
+    assert bool(got) == overdue, got
+
+
+def test_a_stopped_mirror_fails_every_nothing_to_do_path(monkeypatch, tmp_path, capsys):
+    """If the mirror stops updating, 'already posted', 'no release' and 'old release, nothing posted yet' used to
+    exit 0 and the run stayed green. With the mirror overdue they fail (exit 3) in every mode; with it current
+    they stay green."""
+    built = []
+    guard(monkeypatch, tmp_path, 2, built)
+    posts.write_post(tmp_path, run.TOPIC, methods.SLUG, "2026-09-01", "s", "b")
+    args = ["--root", str(tmp_path), "--out", str(tmp_path / "out")]
+    stopped = lambda newest, today: f"the newest month on the mirror is {newest}; overdue"   # noqa: E731
+    for mode in ("send", "draft", "dry-run"):
+        assert run.main(["--mode", mode] + args) == 0   # already posted, mirror current
+    monkeypatch.setattr(data, "mirror_overdue", stopped)
+    for mode in ("send", "draft", "dry-run"):
+        assert run.main(["--mode", mode] + args) == 3   # already posted, mirror stopped
+    assert "overdue" in capsys.readouterr().err
+    guard(monkeypatch, tmp_path, 23, built)             # old release, nothing posted yet
+    assert run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")]) == 0
+    monkeypatch.setattr(data, "mirror_overdue", stopped)
+    assert run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")]) == 3
+    monkeypatch.setattr(data, "list_files", lambda: {})  # nothing on the mirror at all
+    assert run.main(["--mode", "send"] + args) == 3
+    assert built == []
+    # an explicit --month is a person's request: the staleness rule doesn't apply to it
+    monkeypatch.setattr(data, "list_files", lambda: FILES)
+    assert run.main(["--month", "202610", "--mode", "dry-run"] + args) == 1
+
+
+def test_sent_post_uses_the_sent_copy(monkeypatch, tmp_path):
+    """A rerun after a failed push gets 'skipped: already sent'; the post must hold what Buttondown sent."""
+    import types
+    import topic_mail
+    built = {"facts": {"repeats": {}}, "paths": {}, "prev_paths": {}, "issue": None, "opening": {"status": "skipped", "problems": []},
+             "subject": "rebuilt subject", "body": "rebuilt body", "edition": "2026-09-01"}
+    guard(monkeypatch, tmp_path, 2, [])
+    monkeypatch.setattr(run, "build", lambda *a, **k: built)
+    monkeypatch.setattr(run.facts, "repeats_alarm", lambda f: None)
+    monkeypatch.setattr(topic_mail, "send", lambda *a, **k: {
+        "action": "skipped: already sent or scheduled", "id": "1", "status": "sent", "subject": "sent subject",
+        "body": "sent body", "publish_date": "2026-12-03T14:00:00Z"})
+    assert run.main(["--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")]) == 0
+    meta, body = posts.read_post(posts.post_path(tmp_path, methods.SLUG, "2026-09-01"))
+    assert "sent body" in body and "rebuilt body" not in body and meta["subject"] == "sent subject"
 
 
 # ── regressions from the first real run (2026-11-28, September 2026 example) ──

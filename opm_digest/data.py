@@ -55,6 +55,31 @@ def newest_release(files: dict) -> str | None:
     return both[-1] if both else None
 
 
+# How late the mirror may run before it counts as stopped. Measured 2026-12-05 from when each month's v1 file reached
+# the mirror (its commit date on Hugging Face): 202602 to 202610 arrived 30-36 days after the month ended (Apr 1, May 6,
+# Jun 3, Jul 1, Aug 5, Sep 2, Oct 7, Nov 4, Dec 3), always in the first week of the second month after it, about
+# every 28-35 days. So the month after the newest one on the mirror is expected by the end of its month plus 36 days;
+# 14 more days of grace (a slow month, a pipeline outage on Impact-Map's side) gives 50. Past that the mirror is
+# treated as stopped, whatever OPM did, and the run fails instead of logging "nothing to do".
+RELEASE_LAG_DAYS = 36
+MIRROR_GRACE_DAYS = 14
+
+
+def mirror_overdue(newest: str | None, today: dt.date) -> str | None:
+    """Why the mirror looks stopped, or None. newest: the newest month with accessions and separations files.
+    The next month (newest + 1) should have arrived by the end of that month + RELEASE_LAG_DAYS + MIRROR_GRACE_DAYS."""
+    if not newest:
+        return "the mirror has no month with both an accessions and a separations file"
+    nxt = prev_month(newest, -1)
+    end = dt.date(int(nxt[:4]) + (nxt[4:] == "12"), int(nxt[4:]) % 12 + 1, 1) - dt.timedelta(days=1)
+    due = end + dt.timedelta(days=RELEASE_LAG_DAYS + MIRROR_GRACE_DAYS)
+    if today > due:
+        return (f"the newest month on the mirror is {newest}; {nxt} was expected by about {due} "
+                f"({RELEASE_LAG_DAYS} days after the month's end, the longest lag seen, plus {MIRROR_GRACE_DAYS}) "
+                f"and is not there ({(today - due).days} days overdue)")
+    return None
+
+
 def first(files: dict, kind: str, yyyymm: str) -> str | None:
     v = files.get((kind, yyyymm))
     return path(kind, yyyymm, v[0]) if v else None
