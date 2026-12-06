@@ -255,6 +255,7 @@ FILES = data.parse_files(["accessions/accessions_202609_v1.parquet", "separation
 
 def guard(monkeypatch, tmp_path, age_days, built):
     monkeypatch.setattr(data, "list_files", lambda: FILES)
+    monkeypatch.setattr(data, "mirror_overdue", lambda newest, today: None)   # the fixed months here would age out
     monkeypatch.setattr(data, "uploaded_at",
                         lambda paths: dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=age_days))
     monkeypatch.setattr(run, "build", lambda *a, **k: built.append(a[0]) or (_ for _ in ()).throw(SystemExit(99)))
@@ -317,6 +318,67 @@ def test_missed_release_fails_loudly_once_posts_exist(monkeypatch, tmp_path, cap
     assert built == []
     # before the first post there is nothing to have missed: quiet, exit 0
     assert run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")]) == 0
+
+
+@pytest.mark.parametrize("newest,today,overdue", [
+    # real arrivals: 202610 reached the mirror 2026-12-03, 202609 on 2026-11-04, 202608 on 2026-10-07 (lag 32-36 days)
+    ("202610", dt.date(2026, 12, 5), False),
+    ("202609", dt.date(2026, 12, 3), False),    # the day 202610 actually arrived
+    ("202609", dt.date(2026, 12, 20), False),   # 202610 due Oct 31 + 50 days = Dec 20: the last good day
+    ("202609", dt.date(2026, 12, 21), True),
+    ("202610", dt.date(2027, 1, 19), False),    # across the year: 202611 due Nov 30 + 50 = Jan 19
+    ("202610", dt.date(2027, 1, 20), True),
+    ("202611", dt.date(2027, 2, 19), False),    # 202612 due Dec 31 + 50 = Feb 19
+    ("202611", dt.date(2027, 2, 20), True),
+    (None, dt.date(2026, 12, 5), True),
+])
+def test_mirror_overdue(newest, today, overdue):
+    got = data.mirror_overdue(newest, today)
+    assert bool(got) == overdue, got
+
+
+def test_a_stopped_mirror_fails_every_nothing_to_do_path(monkeypatch, tmp_path, capsys):
+    """If the mirror stops updating, 'already posted', 'no release' and 'old release, nothing posted yet' used to
+    exit 0 and the run stayed green. With the mirror overdue they fail (exit 3) in every mode; with it current
+    they stay green."""
+    built = []
+    guard(monkeypatch, tmp_path, 2, built)
+    posts.write_post(tmp_path, run.TOPIC, methods.SLUG, "2026-09-01", "s", "b")
+    args = ["--root", str(tmp_path), "--out", str(tmp_path / "out")]
+    stopped = lambda newest, today: f"the newest month on the mirror is {newest}; overdue"   # noqa: E731
+    for mode in ("send", "draft", "dry-run"):
+        assert run.main(["--mode", mode] + args) == 0   # already posted, mirror current
+    monkeypatch.setattr(data, "mirror_overdue", stopped)
+    for mode in ("send", "draft", "dry-run"):
+        assert run.main(["--mode", mode] + args) == 3   # already posted, mirror stopped
+    assert "overdue" in capsys.readouterr().err
+    guard(monkeypatch, tmp_path, 23, built)             # old release, nothing posted yet
+    assert run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")]) == 0
+    monkeypatch.setattr(data, "mirror_overdue", stopped)
+    assert run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")]) == 3
+    monkeypatch.setattr(data, "list_files", lambda: {})  # nothing on the mirror at all
+    assert run.main(["--mode", "send"] + args) == 3
+    assert built == []
+    # an explicit --month is a person's request: the staleness rule doesn't apply to it
+    monkeypatch.setattr(data, "list_files", lambda: FILES)
+    assert run.main(["--month", "202610", "--mode", "dry-run"] + args) == 1
+
+
+def test_sent_post_uses_the_sent_copy(monkeypatch, tmp_path):
+    """A rerun after a failed push gets 'skipped: already sent'; the post must hold what Buttondown sent."""
+    import types
+    import topic_mail
+    built = {"facts": {"repeats": {}}, "paths": {}, "prev_paths": {}, "issue": None, "opening": {"status": "skipped", "problems": []},
+             "subject": "rebuilt subject", "body": "rebuilt body", "edition": "2026-09-01"}
+    guard(monkeypatch, tmp_path, 2, [])
+    monkeypatch.setattr(run, "build", lambda *a, **k: built)
+    monkeypatch.setattr(run.facts, "repeats_alarm", lambda f: None)
+    monkeypatch.setattr(topic_mail, "send", lambda *a, **k: {
+        "action": "skipped: already sent or scheduled", "id": "1", "status": "sent", "subject": "sent subject",
+        "body": "sent body", "publish_date": "2026-12-03T14:00:00Z"})
+    assert run.main(["--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")]) == 0
+    meta, body = posts.read_post(posts.post_path(tmp_path, methods.SLUG, "2026-09-01"))
+    assert "sent body" in body and "rebuilt body" not in body and meta["subject"] == "sent subject"
 
 
 # ── regressions from the first real run (2026-11-28, September 2026 example) ──
@@ -557,3 +619,84 @@ def test_a_capped_list_says_how_many_were_left_out():
             assert line.endswith(f", and {k - shown} more series.")
         else:
             assert "more series" not in line
+
+
+# ── a failed GitHub lookup of the release issue is a problem, not "no issue yet" ──
+
+class _Resp:
+    def __init__(self, status, payload=None):
+        self.status_code, self._p, self.links = status, payload or [], {}
+
+    def json(self):
+        return self._p
+
+
+ISSUE = {"number": 7, "html_url": "https://github.com/x/7", "title": "EHRI Data Update 2026-12-03", "created_at": "2026-12-03",
+         "body": "**New months:** `accessions/accessions_202610_v1.parquet`"}
+
+
+def test_release_issue_none_only_when_github_was_read(monkeypatch):
+    monkeypatch.setattr(data.requests, "get", lambda *a, **k: _Resp(200, [ISSUE]))
+    assert data.release_issue("202610")["number"] == 7
+    assert data.release_issue("202611") is None          # read fine, no such issue yet
+    monkeypatch.setattr(data.requests, "get", lambda *a, **k: _Resp(403))
+    with pytest.raises(data.IssueLookupError):
+        data.release_issue("202610")
+
+    def down(*a, **k):
+        raise data.requests.ConnectionError("no route")
+    monkeypatch.setattr(data.requests, "get", down)
+    with pytest.raises(data.IssueLookupError):
+        data.release_issue("202610")
+
+
+def _stub_build(monkeypatch, issue_fn):
+    """run.build with the data reading replaced: only the issue lookup is real."""
+    files = data.parse_files([data.path(k, m, 1) for k in ("accessions", "separations")
+                                for m in ("202609", "202610")])
+    monkeypatch.setattr(run, "load", lambda *a, **k: pd.DataFrame({"occupational_series_code": ["0301"]}))
+    monkeypatch.setattr(run.facts, "compute", lambda *a, **k: {"x": 1})
+    monkeypatch.setattr(run.render, "body", lambda *a, **k: "B")
+    monkeypatch.setattr(run.render, "subject", lambda f: "S")
+    monkeypatch.setattr(data, "release_issue", issue_fn)
+    return files
+
+
+def test_build_records_a_failed_issue_lookup_and_not_a_missing_issue(monkeypatch, tmp_path):
+    from topic_mail import LLMCheck
+
+    def broken(m, token=None):
+        raise data.IssueLookupError("GitHub answered 502")
+    files = _stub_build(monkeypatch, broken)
+    llm = LLMCheck(env=None)
+    run.build("202610", files, tmp_path, use_llm=False, llm=llm)
+    assert len(llm.sources_down) == 1 and "502" in llm.problems[0]
+    files = _stub_build(monkeypatch, lambda m, token=None: None)   # no issue yet: fine
+    llm = LLMCheck(env=None)
+    assert run.build("202610", files, tmp_path, use_llm=False, llm=llm)["issue"] is None and llm.problems == []
+
+
+def test_a_failed_issue_lookup_holds_the_send_but_not_a_draft(monkeypatch, tmp_path, capsys):
+    import topic_mail
+    from topic_mail import HeldSend
+
+    def fake_build(month, files, cache, use_llm, llm=None):
+        llm.source_down("GitHub release-issue lookup", "502")
+        return {"facts": {"repeats": {}}, "paths": {}, "prev_paths": {}, "issue": None,
+                "opening": {"status": "skipped", "problems": []}, "subject": "S", "body": "B", "edition": "2026-09-01"}
+    guard(monkeypatch, tmp_path, 2, [])
+    monkeypatch.setattr(run, "build", fake_build)
+    monkeypatch.setattr(run.facts, "repeats_alarm", lambda f: None)
+    modes = []
+
+    def fake_send(topic, subject, body, edition, mode, preview_to, llm=None):
+        modes.append(mode)
+        if mode == "send" and llm.problems:
+            raise HeldSend(llm.problems, {"action": "draft"})
+        return {"action": "created"}
+    monkeypatch.setattr(topic_mail, "send", fake_send)
+    args = ["--root", str(tmp_path), "--out", str(tmp_path / "out")]
+    assert run.main(["--mode", "send"] + args) == 3
+    assert "HELD" in capsys.readouterr().err
+    assert run.main(["--mode", "draft"] + args) == 0
+    assert modes == ["send", "draft"]
