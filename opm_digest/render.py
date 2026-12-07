@@ -390,7 +390,7 @@ def body(f: dict, paths: dict, issue: dict | None, opening: dict | None = None) 
     head = H["top_written"] if opening else (H["biggest_change"] if lead_names_a_change(f) else None)
     out = ([f"## {head}", ""] if head else []) + [top, ""]
     out += [f"## {H['more_written'] if opening else H['numbers']}", ""]
-    out += [f"- {b}" for b in items] + ["", late_line(f), ""]
+    out += [f"- {b}" for b in items] + ["", T["transfers_line"], "", late_line(f), ""]
     quirks = quirk_bullets(f)
     if quirks:   # only when the employment file has something odd; a heading and one line before the bullets
         out += [f"## {H['quirks']}", "", T["quirks_intro"].format(month=data.month_label(f["month"]), prev=data.month_name(f["prev_month"])), ""]

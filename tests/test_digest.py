@@ -134,6 +134,7 @@ def test_body_short_caveat_only_when_unusual_and_one_footer_line():
     assert "Written" not in b and "Claude" not in b       # code-only version
     # one plain line on late reporting, words in config/opm.yaml, right under the bullets
     late = "Agencies report some actions late, so later OPM files will add to September's hires and departures."
+    assert b.count("Hires and departures don't count transfers between agencies.") == 1
     assert late == render.late_line(f) and b.count(late) == 1 and len(re.findall(r"\blate\b", b)) == 1
     assert render.subject(f) == "EHRI data releases: OPM's new workforce data is out"   # no large change: no lead
     from opm_digest import facts as F
